@@ -449,6 +449,20 @@ internal sealed partial class MainWindow
         var title = Label(item.Title, 15.5, FontWeight.Medium, item.Done || item.Colleague is not null ? "Dim" : "Ink");
         if (item.Done)
             title.TextDecorations = TextDecorations.Strikethrough;
+        var open = Plain("Open" + item.Id, Column(1, title, Label(About(item), 13, color: "Dim")), () => Open(item)).Say(item.Title);
+        open.Padding = new(6, 3);
+        open.HorizontalAlignment = HorizontalAlignment.Stretch;
+        row.Children.Add(open);
+        var card = Card(row);
+        card.Padding = new(8, 4);
+        if (item.Colleague is null && !item.Done)
+            Draggable(card, item);
+        return card;
+    }
+
+    /// <summary>The line under an item's name: what it is, and what else is worth knowing.</summary>
+    private string About(Item item)
+    {
         var below = item.Colleague is { } who ? T($"{Below(item)} · {who} has it", $"{Below(item)} · bei {who}") : Below(item);
         if (item.Waiting is { Length: > 0 } waits)
             below += T($" · waiting for {waits}", $" · wartet auf {waits}");
@@ -460,15 +474,7 @@ internal sealed partial class MainWindow
             below += T(" · in none of your lists any more", " · in keiner deiner Listen mehr");
         if (Planning.ReleaseOf(_planner, item) is { } release)
             below += $" · {release.Name}";
-        var open = Plain("Open" + item.Id, Column(1, title, Label(below, 13, color: "Dim")), () => Open(item)).Say(item.Title);
-        open.Padding = new(6, 3);
-        open.HorizontalAlignment = HorizontalAlignment.Stretch;
-        row.Children.Add(open);
-        var card = Card(row);
-        card.Padding = new(8, 4);
-        if (item.Colleague is null && !item.Done)
-            Draggable(card, item);
-        return card;
+        return below;
     }
 
     // Says "there is more here" without a box around the number.

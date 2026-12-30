@@ -56,6 +56,12 @@ public sealed class Plan
 
     /// <summary>Whether the week shows its days.</summary>
     public bool WeekDays { get; set; }
+    /// <summary>How you made the backlog lists yours, by list.</summary>
+    public Dictionary<string, ListLook> Looks { get; set; } = [];
+    /// <summary>The order of the backlog lists, once you changed it.</summary>
+    public List<string> ListOrder { get; set; } = [];
+    /// <summary>Whether the backlog shows one list at a time, behind tabs.</summary>
+    public bool Tabs { get; set; }
     /// <summary>What Calmilla still wants to ask: to plan the day or the week.</summary>
     public Ask Ask { get; set; }
     /// <summary>The connection to Azure DevOps, or null while you try the app with samples.</summary>
@@ -63,7 +69,7 @@ public sealed class Plan
 }
 
 /// <summary>What you can do with your plan.</summary>
-public sealed class Planner(Plan plan, TimeProvider clock)
+public sealed partial class Planner(Plan plan, TimeProvider clock)
 {
     public Plan Plan { get; } = plan;
     public DateOnly Today => DateOnly.FromDateTime(clock.GetLocalNow().DateTime);
@@ -315,11 +321,6 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     }
 
     public void Save() => Change();
-
-    /// <summary>The backlog lists in the order they are shown.</summary>
-    public IEnumerable<string> ShownLists => [.. Plan.Releases.OrderBy(r => r.Due).Select(r => r.Id),
-        .. Plan.Azure is { } azure ? azure.Queries.Select(q => q.Id) : [Lists.Next],
-        Lists.Mine, Lists.Reviews, Lists.Thoughts];
 
     private int NextId() => Plan.Items.Count == 0 ? 1 : Plan.Items.Max(i => i.Id) + 1;
 }

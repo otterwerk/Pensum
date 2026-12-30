@@ -372,6 +372,94 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task Lists_fold_and_get_a_colour_a_sign_a_name_and_a_place() => On((w, p) =>
+    {
+        w.Go(Tab.Backlog);
+        Assert.False(p.IsOpen(Lists.Mine));
+        Assert.True(p.IsOpen(Lists.Reviews));
+        Click(w, "Listmine");
+        Assert.True(p.IsOpen(Lists.Mine));
+
+        Click(w, "EditLists");
+        Click(w, "Changenext");
+        Find<TextBox>(w, "Rename").Text = "Up next";
+        Find<TextBox>(w, "Renote").Text = "From the board";
+        Click(w, "ColorPink");
+        Click(w, "IconFlag");
+        Assert.Equal(("Pink", "Flag"), (p.ColorOf(Lists.Next), p.IconOf(Lists.Next)));
+        Shot(w, "lists-edit");
+        var at = p.ShownLists.ToList().IndexOf(Lists.Next);
+        Click(w, "Upnext");
+        Assert.Equal(at - 1, p.ShownLists.ToList().IndexOf(Lists.Next));
+        Click(w, "Changereviews");
+        Click(w, "Hidereviews");
+        Assert.DoesNotContain(Lists.Reviews, p.ShownLists);
+        Click(w, "DialogDone");
+        Assert.Contains("Up next", Words(w));
+        Assert.Contains("From the board", Words(w));
+        Assert.DoesNotContain("Reviews for me", Words(w));
+        Shot(w, "lists-changed");
+
+        p.Plan.Tabs = true;
+        p.Save();
+        Click(w, "Listmine");
+        Assert.Contains(p.Backlog(Lists.Mine).First().Title, Words(w));
+        Shot(w, "tabs");
+
+        // Without a connection there are no queries to pick from.
+        Click(w, "AddList");
+        Assert.NotNull(Find<Button>(w, "DialogConnect"));
+        w.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.DoesNotContain(w.GetVisualDescendants().OfType<Control>(), c => c.Name == "Dialog");
+    });
+
+    [Fact]
+    public Task A_query_picked_from_the_tree_becomes_a_list() => Session.Dispatch(async () =>
+    {
+        var at = new DateTime(2026, 12, 30, 9, 0, 0);
+        var clock = new FixedClock(at);
+        var planner = new Planner(Samples.Plan(DateOnly.FromDateTime(at), Language.English), clock);
+        var connection = new Connection(planner, new MemoryTokens(), new(new FakeAzure()), clock);
+        var window = new MainWindow(planner, connection);
+        window.Show();
+        Assert.Null(await connection.Connect("contoso", "good", null));
+        window.Go(Tab.Backlog);
+        Click(window, "AddList");
+        await Until(() => window.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "Foldermine"));
+        Assert.False(Find<Button>(window, "DialogAdd").IsEnabled);
+        // The folder two levels down was asked for on its own.
+        Click(window, "Folderdeep");
+        var release = "33333333-3333-3333-3333-333333333333";
+        Click(window, "Query" + release);
+        Find<TextBox>(window, "ListName").Text = "Release 4.3";
+        Click(window, "ColorBlue");
+        Find<CheckBox>(window, "IsRelease").IsChecked = true;
+        Shot(window, "add-list");
+        Find<TextBox>(window, "QueryFilter").Text = "ready";
+        Assert.Contains("Ready for test", Words(window));
+        Assert.DoesNotContain("Bugs I reported", Words(window));
+        Find<TextBox>(window, "QueryFilter").Text = "";
+        Find<ComboBox>(window, "QuerySort").SelectedIndex = 2;
+        Assert.Contains("29 December", Words(window));
+        Shot(window, "add-list-changed");
+        Click(window, "DialogAdd");
+        await Until(() => planner.Plan.Releases.Any(r => r.Id == release) && !window.GetVisualDescendants().OfType<Control>().Any(c => c.Name == "Dialog"));
+        Assert.Equal(("Release 4.3", at.Date.AddDays(14)), (planner.Plan.Releases.Single().Name, planner.Plan.Releases.Single().Due.ToDateTime(default)));
+        Assert.Equal("Blue", planner.ColorOf(release));
+        Assert.Equal(release, planner.ShownLists.First());
+
+        // A pasted link works too.
+        Click(window, "AddList");
+        await Until(() => window.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "Foldermine"));
+        Find<TextBox>(window, "QueryFilter").Text = FakeAzure.Address;
+        Click(window, "DialogAdd");
+        await Until(() => planner.Plan.Azure!.Queries.Any(q => q.Id == FakeAzure.Query));
+        window.Close();
+        return true;
+    }, CancellationToken.None);
+
+    [Fact]
     public Task Calmilla_asks_to_plan_a_new_day_and_a_new_week() => On((w, p) =>
     {
         // Samples are made for today, so nothing is asked.
@@ -443,9 +531,8 @@ public sealed class WindowTests
         Click(w, "UpWeek");
         Assert.Equal(Pick.Week, p.Plan.Rules[3].Pick);
         w.Go(Tab.Backlog);
-        Click(w, "Listrelease");
         Shot(w, "release");
-        Assert.Contains(Words(w), t => t.Contains("productive before then"));
+        Assert.Contains(Words(w), t => t.StartsWith("Release 4.2 is due"));
     });
 
     [Fact]
@@ -505,7 +592,7 @@ public sealed class WindowTests
     public Task German_leaves_nothing_in_English() => On((w, p) =>
     {
         // The same in both languages
-        string[] same = ["Pensum", "Backlog", "Bug", "Review", "Reviews", "OK", "Pull Requests", "English", "Deutsch", "Azure DevOps", "https://dev.azure.com/…"];
+        string[] same = ["Pensum", "Backlog", "Name", "Optional", "Bug", "Review", "Reviews", "OK", "Pull Requests", "English", "Deutsch", "Azure DevOps", "https://dev.azure.com/…"];
         List<string> english = [], german = [];
         foreach (var (language, words) in new[] { (Language.English, english), (Language.German, german) })
         {
@@ -534,8 +621,16 @@ public sealed class WindowTests
                 words.AddRange(Words(fresh));
             }
             fresh.Go(Tab.Backlog);
-            Click(fresh, "Listrelease");
+            Click(fresh, "Listmine");
             words.AddRange(Words(fresh));
+            Click(fresh, "EditLists");
+            Click(fresh, "Changenext");
+            words.AddRange(Words(fresh));
+            Click(fresh, "DialogDone");
+            Click(fresh, "AddList");
+            words.AddRange(Words(fresh));
+            Click(fresh, "CloseDialog");
+            p.Unfold(Lists.Mine, false);
             fresh.Close();
         }
         // Titles of the samples were made once, in the language of the first start.

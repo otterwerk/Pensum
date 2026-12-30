@@ -10,101 +10,6 @@ namespace Pensum;
 
 internal sealed partial class MainWindow
 {
-    private (string Name, string About) ListName(string list) => list switch
-    {
-        Lists.Next => (T("What's next", "Was ansteht"), T("Ready to be picked up", "Bereit zum Angehen")),
-        Lists.Mine => (T("My assigned items", "Mir zugewiesen"), T("Assigned to you", "Dir zugewiesen")),
-        Lists.Reviews => (T("Reviews for me", "Reviews für mich"), T("Pull requests", "Pull Requests")),
-        Lists.Thoughts => (T("My thoughts", "Meine Gedanken"), T("Only you see these", "Siehst nur du")),
-        _ when _planner.Plan.Releases.Find(r => r.Id == list) is { } release => (release.Name, T($"Release, due {release.Due:d}", $"Release, fällig am {release.Due:d}")),
-        _ => _planner.Plan.Azure?.Queries.Find(q => q.Id == list) is { } query ? (query.Name, query.Project) : (list, ""),
-    };
-
-    private Control BacklogPage()
-    {
-        var lists = Column(4);
-        if (!_planner.ShownLists.Contains(_list))
-            _list = _planner.ShownLists.First();
-        foreach (var source in _planner.ShownLists)
-        {
-            var (name, about) = ListName(source);
-            var line = new DockPanel();
-            var count = Label(_planner.Backlog(source).Count().ToString(), color: "Dim");
-            DockPanel.SetDock(count, Dock.Right);
-            line.Children.AddRange([count, Column(1, Label(name, 15, FontWeight.Medium), Label(about, 13, color: "Dim"))]);
-            var button = Plain("List" + source, line, () => { _list = source; _open = null; Draw(); }).Say(name);
-            (button.HorizontalAlignment, button.HorizontalContentAlignment, button.Padding) = (HorizontalAlignment.Stretch, HorizontalAlignment.Stretch, new(12, 8));
-            if (source == _list)
-                button.Paint(Avalonia.Controls.Button.BackgroundProperty, "Bg");
-            lists.Children.Add(button);
-        }
-        var week = _planner.HoursThisWeek - _planner.PlannedThisWeek;
-        foreach (var button in lists.Children.OfType<Button>())
-            Zone(button, i => _planner.Move(i, Place.Backlog));
-        var summary = Column(6, Label(T("This week", "Diese Woche"), 14, color: "Dim"),
-            Label(week >= 0 ? T($"Room for {Hours(week)}", $"{Hours(week)} frei") : T($"{Hours(-week)} too much", $"{Hours(-week)} zu viel"), 18, FontWeight.Medium, week >= 0 ? "Ink" : "Over"),
-            new Meter([.. _planner.WeekWork.Select(i => (i.Kind.ToString(), i.Hours))], _planner.HoursThisWeek));
-        summary.Margin = new(12, 18, 12, 0);
-        lists.Children.Add(summary);
-        var side = new Border { Width = 250, Padding = new(12, 14), Child = Scroll("Lists", lists) }.Paint(Border.BackgroundProperty, "Soft");
-
-        var rows = Column(7);
-        var find = new TextBox { Name = "Find", Text = _find, PlaceholderText = T("Find", "Suchen"), Width = 220 }.Say(T("Find in all lists", "In allen Listen suchen"));
-        var kinds = _planner.Plan.Items.Where(i => i.Place == Place.Backlog && !i.Done).Select(i => i.Kind).Distinct().Order().ToList();
-        if (_only is { } gone && !kinds.Contains(gone))
-            _only = null;
-        var type = new ComboBox
-        {
-            Name = "Type", ItemsSource = kinds.Select(k => Name(k)).Prepend(T("All types", "Alle Typen")).ToList(),
-            SelectedIndex = _only is { } only ? kinds.IndexOf(only) + 1 : 0, MinWidth = 160,
-        }.Say(T("Type", "Typ"));
-        // Only the rows are drawn anew, so the search field keeps the cursor.
-        find.TextChanged += (_, _) => { _find = find.Text ?? ""; Rows(rows); };
-        type.SelectionChanged += (_, _) => { _only = type.SelectedIndex > 0 ? kinds[type.SelectedIndex - 1] : null; Rows(rows); };
-        Rows(rows);
-        rows.Margin = new(24, 0, 24, 24);
-        var tools = Row(8, type, find);
-        tools.Margin = new(24, 14, 24, 8);
-        tools.HorizontalAlignment = HorizontalAlignment.Right;
-        var scroll = Scroll("Rows" + _list, rows);
-        DockPanel.SetDock(tools, Dock.Top);
-        var main = new DockPanel { Children = { tools, scroll } };
-        Zone(main, i => _planner.Move(i, Place.Backlog));
-
-        DockPanel.SetDock(side, Dock.Left);
-        return new DockPanel { Children = { side, main } };
-    }
-
-    private string _find = "";
-    private Kind? _only;
-
-    private bool Hit(Item item) => (_only is null || item.Kind == _only)
-        && (_find.Trim().Length == 0 || $"{item.Title} {item.Number} {item.Type} {item.Colleague}".Contains(_find.Trim(), StringComparison.CurrentCultureIgnoreCase));
-
-    /// <summary>The chosen list, or what was found in all of them.</summary>
-    private void Rows(StackPanel rows)
-    {
-        rows.Children.Clear();
-        var searching = _find.Trim().Length > 0;
-        var items = (searching ? _planner.ShownLists.SelectMany(_planner.Backlog).Distinct().OrderBy(i => i.Colleague is not null).ThenBy(i => i.Priority ?? 9) : _planner.Backlog(_list)).Where(Hit).ToList();
-        rows.Children.Add(Heading(searching ? T("Found in all lists", "In allen Listen gefunden") : ListName(_list).Name, 22));
-        if (!searching && _planner.Plan.Releases.Find(r => r.Id == _list) is { } due)
-            rows.Children.Add(ReleaseCard(due));
-        string? group = null;
-        foreach (var item in items)
-        {
-            var name = item.Colleague is not null ? T("With colleagues", "Bei Kollegen")
-                : item.Priority is { } p ? T($"Priority {p}", $"Priorität {p}")
-                : searching || _list is not (Lists.Reviews or Lists.Thoughts) ? T("No priority", "Ohne Priorität") : null;
-            if (name != group && name is not null)
-                rows.Children.Add(Sub(group = name));
-            rows.Children.Add(ItemRow(item, item.Colleague is not null ? [] :
-                [("Today", T("Today", "Heute"), () => _planner.Move(item, Place.Today)), ("Week", T("This week", "Diese Woche"), () => _planner.Move(item, Place.Week))], check: false));
-        }
-        if (items.Count == 0)
-            rows.Children.Add(Label(searching || _only is not null ? T("Nothing found.", "Nichts gefunden.") : T("This list is empty.", "Diese Liste ist leer."), color: "Dim"));
-    }
-
     /// <summary>Everything about one item, over the right side of the page.</summary>
     private Control Details(Item item)
     {
@@ -172,8 +77,13 @@ internal sealed partial class MainWindow
         var talks = new ToggleSwitch { Name = "Talks", IsChecked = plan.CalmillaTalks, OnContent = "", OffContent = "" }.Say(T("Let her talk", "Sie darf reden"));
         talks.IsCheckedChanged += (_, _) => { plan.CalmillaTalks = talks.IsChecked == true; _planner.Save(); };
 
+        var one = new ToggleSwitch { Name = "Tabs", IsChecked = plan.Tabs, OnContent = "", OffContent = "" }.Say(T("Show lists as tabs", "Listen als Tabs zeigen"));
+        one.IsCheckedChanged += (_, _) => { plan.Tabs = one.IsChecked == true; _planner.Save(); };
+
         var column = Column(0,
             AzureSection(),
+            Heading("Backlog", 20),
+            Line(T("Show lists as tabs", "Listen als Tabs zeigen"), T("One list at a time, instead of all of them on one page", "Eine Liste nach der anderen, statt alle auf einer Seite"), one),
             Heading(T("Look and language", "Aussehen und Sprache"), 20),
             Line(T("Light or dark", "Hell oder dunkel"), T("Dark is a quiet evening purple, not black", "Dunkel ist ein ruhiges Abendlila, kein Schwarz"),
                 Choose("LookChoice", T("Light or dark", "Hell oder dunkel"), plan.Look switch { "Light" => 1, "Dark" => 2, _ => 0 },

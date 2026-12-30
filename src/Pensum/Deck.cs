@@ -38,6 +38,7 @@ internal sealed partial class MainWindow : IDeckHost
         if (!_focus && _planner.Now is null)
             return;
         var on = !_focus;
+        _dialog = Dialog.None;
         (_tab, _open, _cameUp, _help, _focus) = (Tab.Day, null, false, Help.None, on);
         Draw();
         if (on)

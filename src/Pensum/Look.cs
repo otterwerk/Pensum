@@ -33,6 +33,15 @@ internal static class Look
         ["Stopped"] = ("#FFF3DD", "#3B3327"),
         ["Mist"] = ("#E8E2F5", "#2F2947"),
         ["Over"] = ("#B4533C", "#FF9C86"),
+        // The colours you can give a list.
+        ["ListRed"] = ("#D1495B", "#E8808E"),
+        ["ListAmber"] = ("#B97A0C", "#EDB45A"),
+        ["ListGreen"] = ("#2F9468", "#72CBA3"),
+        ["ListTeal"] = ("#128893", "#63CBD3"),
+        ["ListBlue"] = ("#2670BF", "#7DB7EE"),
+        ["ListLavender"] = ("#7D68C4", "#B9A4F0"),
+        ["ListPink"] = ("#B84D88", "#E796C2"),
+        ["ListGrey"] = ("#6B7080", "#A9AFBE"),
         ["Story"] = ("#0A8FBD", "#6CC4E0"),
         ["Bug"] = ("#C4293B", "#F0808C"),
         ["Task"] = ("#A07C08", "#E0BE55"),
@@ -76,6 +85,12 @@ internal static class Look
         app.Styles.Add(new Style(x => x.Is<Control>().Class("dim")) { Setters = { new Setter(Visual.OpacityProperty, .2) } });
         foreach (var state in new[] { ":pointerover", ":focus-within" })
             app.Styles.Add(new Style(x => x.Is<Control>().Class("dim").Class(state)) { Setters = { new Setter(Visual.OpacityProperty, 1d) } });
+        // Buttons of a backlog row wait until you point at it.
+        app.Styles.Add(new Style(x => x.OfType<StackPanel>().Class("act")) { Setters = { new Setter(Visual.OpacityProperty, 0d) } });
+        foreach (var state in new[] { ":pointerover", ":focus-within" })
+            app.Styles.Add(new Style(x => x.OfType<Border>().Class("line").Class(state).Descendant().OfType<StackPanel>().Class("act")) { Setters = { new Setter(Visual.OpacityProperty, 1d) } });
+        app.Styles.Add(new Style(x => x.OfType<Border>().Class("line")) { Setters = { new Setter(Border.BackgroundProperty, Brushes.Transparent) } });
+        app.Styles.Add(new Style(x => x.OfType<Border>().Class("line").Class(":pointerover")) { Setters = { new Setter(Border.BackgroundProperty, new DynamicResourceExtension("Soft")) } });
         TitleColors(app);
         app.ActualThemeVariantChanged += (_, _) => TitleColors(app);
     }

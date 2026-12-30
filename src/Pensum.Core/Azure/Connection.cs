@@ -147,6 +147,40 @@ public sealed partial class Connection
     /// <summary>Adds the query behind an address as a release that is due on a day.</summary>
     public Task<AzureProblem?> AddRelease(string address, DateOnly due) => Add(address, (id, project, name) => planner.Plan.Releases.Add(new() { Id = id, Project = project, Name = name, Due = due }));
 
+    /// <summary>Your queries and the shared ones, by project. Or why they can't be read.</summary>
+    public async Task<(List<(string Project, List<QueryNode> Queries)> Projects, AzureProblem? Problem)> QueryTree()
+    {
+        if (Client() is not { } client)
+            return ([], AzureProblem.Token);
+        try
+        {
+            List<(string, List<QueryNode>)> all = [];
+            foreach (var project in (await client.Projects()).Order(StringComparer.CurrentCultureIgnoreCase))
+                all.Add((project, await client.Queries(project)));
+            return (all, null);
+        }
+        catch (AzureException e)
+        {
+            return ([], e.Problem);
+        }
+    }
+
+    /// <summary>Adds a query you picked as a list, or with a date as a release.</summary>
+    public async Task<AzureProblem?> AddList(string project, string id, string name, DateOnly? due)
+    {
+        if (Settings is not { } settings)
+            return AzureProblem.Token;
+        if (settings.Queries.Any(q => q.Id == id) || planner.Plan.Releases.Any(r => r.Id == id))
+            return null;
+        if (due is { } date)
+            planner.Plan.Releases.Add(new() { Id = id, Project = project, Name = name, Due = date });
+        else
+            settings.Queries.Add(new() { Id = id, Project = project, Name = name });
+        planner.Save();
+        await Refresh();
+        return null;
+    }
+
     private async Task<AzureProblem?> Add(string address, Action<string, string, string> add)
     {
         if (Settings is not { } settings || Client() is not { } client)
