@@ -95,6 +95,25 @@ public static class Planning
         return picked;
     }
 
+    /// <summary>A day for everything in your week that has none: the most pressing first, each on the first day with room.
+    /// What fits nowhere keeps no day.</summary>
+    public static List<(Item Item, DateOnly Day)> ForWeek(Planner p)
+    {
+        var days = p.DaysLeft.ToList();
+        var used = days.ToDictionary(d => d, d => d == p.Today ? p.PlannedToday : p.LaterThisWeek.Where(i => i.On == d && i.Colleague is null).Sum(i => i.Hours));
+        List<(Item, DateOnly)> plan = [];
+        foreach (var item in p.LaterThisWeek.Where(i => i.On is null && i.Colleague is null)
+            .OrderBy(i => ReleaseOf(p, i)?.Due ?? DateOnly.MaxValue).ThenBy(i => i.Priority ?? 9).ToList())
+        {
+            var day = days.FirstOrDefault(d => used[d] + item.Hours <= p.HoursOn(d));
+            if (day == default)
+                continue;
+            used[day] += item.Hours;
+            plan.Add((item, day));
+        }
+        return plan;
+    }
+
     /// <summary>What could move to later, the least pressing first, ticked until the day fits.</summary>
     public static List<Suggestion> CanWait(Planner p)
     {

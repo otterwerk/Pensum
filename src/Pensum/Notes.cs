@@ -26,7 +26,7 @@ internal sealed partial class MainWindow
     }
 
     /// <summary><paramref name="where"/> tells the fields of the focus view and of the details apart.</summary>
-    private IEnumerable<Control> YourOwn(Item item, string where)
+    private (Control Steps, Control Notes) YourOwn(Item item, string where)
     {
         var steps = Column(2);
         var done = item.Steps.Count(s => s.Done);
@@ -58,7 +58,6 @@ internal sealed partial class MainWindow
         buttons.Margin = new(6, 0, 0, 0);
         DockPanel.SetDock(buttons, Dock.Right);
         steps.Children.Add(new DockPanel { Margin = new(0, 4, 0, 0), Children = { buttons, next } });
-        yield return steps;
 
         var notes = new TextBox
         {
@@ -79,48 +78,30 @@ internal sealed partial class MainWindow
             _writing.Stop();
             _writing.Start();
         };
-        yield return Column(4, Sub(T("Your notes", "Deine Notizen")), notes);
+        return (steps, Column(4, Sub(T("Your notes", "Deine Notizen")), notes));
     }
 
-    /// <summary>What Azure says about the item you are on, or null when there is nothing.</summary>
-    private Control? About(Item item)
+    /// <summary>What Azure says it is about, cut after some lines. A click on the title shows everything.</summary>
+    private static IEnumerable<Control> Description(Item item, int lines)
     {
-        if (item.Number is null)
-            return null;
-        LoadComments(item);
-        var facts = new WrapPanel { ItemSpacing = 18, LineSpacing = 6 };
-        void Fact(string name, string value)
+        if (item.Description.Length == 0)
+            yield break;
+        var text = Label(item.Description, 14.5);
+        (text.MaxLines, text.TextTrimming) = (lines, TextTrimming.WordEllipsis);
+        yield return Column(4, Sub(T("Description", "Beschreibung")), text);
+    }
+
+    private IEnumerable<Control> Comments(Item item)
+    {
+        if (!_comments.TryGetValue(item.Id, out var comments) || comments.Count == 0)
+            yield break;
+        var newest = Column(8, Sub(T("Latest comments", "Letzte Kommentare")));
+        foreach (var (author, at, said) in comments.OrderByDescending(c => c.At).Take(2))
         {
-            if (value.Length > 0)
-                facts.Children.Add(Column(0, Label(name, 12.5, color: "Dim"), Label(value, 14.5)));
+            var words = Label(said, 14);
+            (words.MaxLines, words.TextTrimming) = (4, TextTrimming.WordEllipsis);
+            newest.Children.Add(Column(1, Label($"{author} · {at.LocalDateTime:d}", 13, color: "Dim"), words));
         }
-        Fact(T("State", "Status"), item.State);
-        Fact(T("Priority", "Priorität"), item.Priority?.ToString() ?? "");
-        if (Planning.ReleaseOf(_planner, item) is { } release)
-            Fact("Release", $"{release.Name}, {release.Due:d}");
-        foreach (var name in new[] { "Iteration", "Area", "Tags" })
-            Fact(name, item.Fields.GetValueOrDefault(name) ?? "");
-        var column = Column(12, facts);
-        if (item.Description.Length > 0)
-        {
-            var text = Label(item.Description, 14.5);
-            (text.MaxLines, text.TextTrimming) = (14, TextTrimming.WordEllipsis);
-            column.Children.Add(Column(4, Sub(T("Description", "Beschreibung")), text));
-        }
-        if (_comments.TryGetValue(item.Id, out var comments) && comments.Count > 0)
-        {
-            var newest = Column(8, Sub(T("Latest comments", "Letzte Kommentare")));
-            foreach (var (author, at, said) in comments.OrderByDescending(c => c.At).Take(2))
-            {
-                var words = Label(said, 14);
-                (words.MaxLines, words.TextTrimming) = (4, TextTrimming.WordEllipsis);
-                newest.Children.Add(Column(1, Label($"{author} · {at.LocalDateTime:d}", 13, color: "Dim"), words));
-            }
-            column.Children.Add(newest);
-        }
-        var more = Button("Everything", T("Show everything", "Alles zeigen"), () => Open(item));
-        more.HorizontalAlignment = HorizontalAlignment.Left;
-        column.Children.Add(more);
-        return column;
+        yield return newest;
     }
 }

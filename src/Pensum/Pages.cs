@@ -1,6 +1,7 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
+using Avalonia.LogicalTree;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Pensum.Core;
@@ -11,76 +12,116 @@ namespace Pensum;
 
 internal sealed partial class MainWindow
 {
-    /// <summary>The top of Day and Week: how full it is, and Calmilla.</summary>
-    private Control Hero(string title, string pose, string line, double planned, double capacity, IEnumerable<Item> items, Control hours, double guessed, Control? buttons = null)
+    /// <summary>The wide part of a page, which scrolls, and the side column for the hours.</summary>
+    private static Control Split(Control main, Control? rail)
     {
-        var room = capacity - planned;
-        var left = Label(room >= 0 ? T($"Room for {Hours(room)}", $"{Hours(room)} frei") : T($"{Hours(-room)} too much", $"{Hours(-room)} zu viel"), 16, FontWeight.Medium, room >= 0 ? "Ink" : "Over");
-        var numbers = new WrapPanel { ItemSpacing = 12, Children = { Label(T($"{Hours(planned)} planned of", $"{Hours(planned)} geplant von"), 16), hours, left } };
-        if (guessed > 0)
-            numbers.Children.Add(Label(T($"{Hours(guessed)} guessed", $"{Hours(guessed)} geschätzt"), 14, color: "Dim"));
-        var text = Column(9, Heading(title, 27), numbers, new Meter([.. items.Select(i => (i.Kind.ToString(), i.Hours))], capacity));
-        if (buttons is not null)
-            text.Children.Add(buttons);
-        text.Margin = new(28, 16, 0, 34);
-        text.VerticalAlignment = VerticalAlignment.Center;
-
-        var otter = new Panel { Width = 132, Height = 140, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(14, 4, 22, 2) };
-        var glow = new Border { CornerRadius = new(90), Margin = new(-34, -20, -34, -26) }.Paint(Border.BackgroundProperty, "Glow");
-        glow.OpacityMask = new RadialGradientBrush { GradientStops = { new(Colors.Black, .25), new(Colors.Transparent, 1) } };
-        otter.Children.Add(glow);
-        otter.Children.Add(new Image { Name = "Calmilla", Tag = pose, Source = Otters.Calmilla(pose) }.Say(T("Calmilla the otter", "Calmilla, der Otter")));
-
-        var row = new DockPanel();
-        DockPanel.SetDock(otter, Dock.Right);
-        row.Children.Add(otter);
-        if (_planner.Plan.CalmillaTalks)
+        main.Margin = new(22, 18);
+        var page = new DockPanel();
+        if (rail is not null)
         {
-            var bubble = Card(Label(line, 16), radius: 14);
-            (bubble.MaxWidth, bubble.VerticalAlignment, bubble.Margin) = (300, VerticalAlignment.Center, new(16, 0, 0, 14));
-            bubble.Name = "Says";
-            DockPanel.SetDock(bubble, Dock.Right);
-            row.Children.Add(bubble);
+            var side = new Border { Name = "Rail", Width = 320, BorderThickness = new(1, 0, 0, 0), Child = Scroll("Side", rail) }
+                .Paint(Border.BackgroundProperty, "Bg").Paint(Border.BorderBrushProperty, "Line");
+            rail.Margin = new(26, 28);
+            DockPanel.SetDock(side, Dock.Right);
+            page.Children.Add(side);
         }
-        row.Children.Add(text);
-
-        var wave = new Wave { Height = 30, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false }.Paint(Wave.BackProperty, "Wave").Paint(Wave.FrontProperty, "Bg");
-        return new Border { Child = new Panel { Children = { wave, row } } }.Paint(Border.BackgroundProperty, "Soft");
+        page.Children.Add(Scroll("Page", main));
+        return page;
     }
 
-    /// <summary>Focus mode: the item and Calmilla. No lists, no numbers, nothing that asks for you.</summary>
-    private Control FocusPage(Item item)
+    private static TextBlock RailTitle(string text) => Label(text, 13, FontWeight.SemiBold, "Dim");
+
+    /// <summary>How much room is left, in big, and what it is made of.</summary>
+    private static StackPanel RailHours(string title, double planned, double capacity, Control hours, IEnumerable<Item> items)
     {
-        var day = Label(DayName(_planner.Today), 14, color: "Dim");
-        day.Margin = new(28, 0, 0, 0);
-        day.VerticalAlignment = VerticalAlignment.Center;
-        var otter = new Image { Name = "Calmilla", Tag = "focus", Source = Otters.Calmilla("focus"), Width = 76, Height = 76, Margin = new(12, 8, 22, 0) }.Say(T("Calmilla the otter", "Calmilla, der Otter"));
-        var head = new DockPanel();
+        var room = capacity - planned;
+        var big = Heading(room >= 0 ? T($"{Hours(room)} free", $"{Hours(room)} frei") : T($"{Hours(-room)} too much", $"{Hours(-room)} zu viel"), 31);
+        if (room < 0)
+            big.Paint(TextBlock.ForegroundProperty, "Over");
+        var of = new WrapPanel { ItemSpacing = 5, Children = { Label(T($"{Hours(planned)} planned of", $"{Hours(planned)} geplant von"), 14, color: "Dim"), hours } };
+        var meter = new Meter([.. items.Select(i => (i.Kind.ToString(), i.Hours))], capacity) { Height = 12, Margin = new(0, 16, 0, 10) };
+        return Column(6, RailTitle(title), big, of, meter);
+    }
+
+    private static Control Dot(Kind kind) => new Border { Width = 10, Height = 10, CornerRadius = new(3), Margin = new(0, 0, 9, 0), VerticalAlignment = VerticalAlignment.Center }
+        .Paint(Border.BackgroundProperty, kind.ToString()).Say(Name(kind));
+
+    /// <summary>An item in the side column: its name, its hours, and one or two things to do with it.</summary>
+    private Control RailItem(Item item, (string Name, string Text, Action Click)[] actions)
+    {
+        var line = new DockPanel();
+        var buttons = Row(4);
+        foreach (var (name, text, click) in actions)
+        {
+            var button = Button(name + item.Id, text, click);
+            (button.MinHeight, button.FontSize, button.Padding) = (28, 13, new(9, 2));
+            buttons.Children.Add(button);
+        }
+        buttons.Margin = new(8, 0, 0, 0);
+        DockPanel.SetDock(buttons, Dock.Right);
+        var dot = Dot(item.Kind);
+        DockPanel.SetDock(dot, Dock.Left);
+        var title = Label(item.Title, 14);
+        var below = item.Colleague is { } who ? T($"{who} has it", $"bei {who}") : item.Waiting is { Length: > 0 } waits ? T($"waiting for {waits}", $"wartet auf {waits}") : Below(item);
+        var open = Plain("Open" + item.Id, Column(0, title, Label($"{below} · {(item.Guessed ? "~" : "")}{Hours(item.Hours)}", 12, color: "Dim")), () => Open(item)).Say(item.Title);
+        (open.Padding, open.HorizontalAlignment) = (new(0, 3), HorizontalAlignment.Stretch);
+        line.Children.AddRange([buttons, dot, open]);
+        // Without a background only the words could be picked up.
+        var whole = new Border { Child = line, Background = Brushes.Transparent };
+        if (item.Colleague is null)
+            Draggable(whole, item);
+        return whole;
+    }
+
+    /// <summary>The day's or the week's name with its date, and Calmilla.</summary>
+    private Control DayHeading(string pose, string line)
+    {
+        var date = Label($"{DayOfYear(_planner.Today)} · {WeekNumber(_planner.Today)}", 13, color: "Dim");
+        date.Margin = new(0, 7, 0, 0);
+        var name = Row(10, Heading(DayName(_planner.Today), 24), date);
+        name.VerticalAlignment = VerticalAlignment.Center;
+        var row = new DockPanel();
+        var otter = new Image { Name = "Calmilla", Tag = pose, Source = Otters.Calmilla(pose), Width = 84, Height = 84, Margin = new(12, 0, 0, 0) }.Say(T("Calmilla the otter", "Calmilla, der Otter"));
         DockPanel.SetDock(otter, Dock.Right);
-        head.Children.Add(otter);
-        if (_deck?.Visiting == true)
+        row.Children.Add(otter);
+        if (Focused && _deck?.Visiting == true)
         {
             var guest = new Image { Name = "Dockmar", Source = Otters.Dockmar, Width = 76, Height = 76, Margin = new(12, 8, -8, 0) }.Say(T("Dockmar, the otter from Dockhand", "Dockmar, der Otter von Dockhand"));
             DockPanel.SetDock(guest, Dock.Right);
-            head.Children.Add(guest);
+            row.Children.Add(guest);
         }
         if (_planner.Plan.CalmillaTalks)
         {
-            var bubble = Card(Label(Calmilla.Focus(), 14), radius: 12);
-            (bubble.Name, bubble.Padding, bubble.MaxWidth, bubble.VerticalAlignment) = ("Says", new(10, 6), 420, VerticalAlignment.Center);
+            var bubble = Card(Label(line, 14), radius: 14);
+            (bubble.Name, bubble.Padding, bubble.MaxWidth, bubble.VerticalAlignment, bubble.Margin) = ("Says", new(14, 9), 380, VerticalAlignment.Center, new(16, 0, 0, 0));
             DockPanel.SetDock(bubble, Dock.Right);
-            head.Children.Add(bubble);
+            row.Children.Add(bubble);
         }
-        head.Children.Add(day);
+        row.Children.Add(name);
+        return row;
+    }
+
+    /// <summary>Focus mode: the item and Calmilla, over the whole window. No lists, no numbers, nothing that asks for you.</summary>
+    private Control FocusPage(Item item)
+    {
+        var head = DayHeading("focus", Calmilla.Focus());
+        head.Margin = new(40, 12, 34, 0);
         // The window stays still: only what is inside the item's card scrolls.
         var card = (Border)FocusCard(item);
         var inside = card.Child!;
         card.Child = null;
         (inside.Margin, card.Padding) = (card.Padding, new(0));
-        card.Child = Scroll("Page", inside);
-        (card.MaxWidth, card.Margin, card.VerticalAlignment) = (940, new(24, 16, 24, 8), VerticalAlignment.Top);
+        var scroll = Scroll("Page", inside);
+        card.Child = scroll;
+        card.Margin = new(40, 12, 40, 8);
+        // Your notes take what height there is.
+        if (inside.GetLogicalDescendants().OfType<TextBox>().FirstOrDefault(b => b.Name == "NowNotes") is { } notes)
+        {
+            notes.MaxHeight = double.PositiveInfinity;
+            scroll.SizeChanged += (_, e) => notes.MinHeight = Math.Max(160, e.NewSize.Height - 240);
+        }
         var actions = FocusActions(item);
-        (actions.Name, actions.MaxWidth, actions.Margin) = ("Actions", 940, new(24, 8, 24, 16));
+        (actions.Name, actions.Margin) = ("Actions", new(40, 8, 40, 18));
         DockPanel.SetDock(head, Dock.Top);
         DockPanel.SetDock(actions, Dock.Bottom);
         return new DockPanel { Children = { head, actions, card } };
@@ -92,18 +133,11 @@ internal sealed partial class MainWindow
             return FocusPage(only);
         var today = _planner.Today;
         var (pose, line) = Calmilla.Today(_planner);
-        var less = Button("Less", "−", () => _planner.MoreHoursToday(-.5)).Say(T("Fewer productive hours", "Weniger produktive Stunden"));
-        var more = Button("More", "+", () => _planner.MoreHoursToday(.5)).Say(T("More productive hours", "Mehr produktive Stunden"));
-        (less.MinHeight, less.Padding, more.MinHeight, more.Padding) = (28, new(9, 0), 28, new(9, 0));
-        var hours = Row(6, less, Label(Hours(_planner.HoursOn(today)), 16, FontWeight.Medium), more, Label(T("productive hours", "produktiven Stunden"), 16));
-        var help = Row(8, Button("PlanDay", T("Plan my day", "Meinen Tag planen"), () => Ask(Help.Plan)));
-        if (_planner.Day.Count(i => !i.Done && i.Colleague is null) > 1)
-            help.Children.Add(Button("Wait", T("What can wait?", "Was kann warten?"), () => Ask(Help.Wait)));
-        var hero = Hero(DayName(today), pose, line, _planner.PlannedToday, _planner.HoursOn(today), _planner.Day.Where(i => i.Colleague is null), hours, _planner.Day.Where(i => i.Guessed && !i.Done && i.Colleague is null).Sum(i => i.Hours), help);
+        var main = Column(14, DayHeading(pose, line));
 
         var top = Column(8);
-        var main = Column(8);
-        if (_planner.LeftOver > 0)
+        // When she doesn't ask about the day, what is left from before is still said.
+        if (_planner.LeftOver > 0 && !_planner.Plan.CalmillaTalks)
         {
             var left = _planner.LeftOver;
             top.Children.Add(Card(Row(10, Label(left == 1 ? T("Good morning. One thing is still here from yesterday.", "Guten Morgen. Eine Sache ist von gestern noch da.")
@@ -114,128 +148,159 @@ internal sealed partial class MainWindow
             top.Children.Add(ItemRow(taken, [("LetGo", "OK", () => _planner.Move(taken, Place.Backlog))], check: false));
         if (_help == Help.None && _planner.Now is { } now)
             top.Children.Add(FocusCard(now));
-        var rest = _planner.Day.Where(i => !i.Done && i.Colleague is null).Skip(1).ToList();
-        if (_help != Help.None)
-            main.Children.Add(HelpPanel());
-        else if (rest.Count > 0)
-        {
-            main.Children.Add(Sub(T("After that", "Danach")));
-            main.Children.AddRange(rest.Select(i => ItemRow(i, [("Now", T("Do now", "Jetzt"), () => _planner.DoNow(i))])));
-        }
-        var done = _planner.Day.Where(i => i.Done).ToList();
-        if (_help == Help.None && done.Count > 0)
-        {
-            main.Children.Add(Sub(T("Done today", "Heute erledigt")));
-            main.Children.AddRange(done.Select(i => ItemRow(i, [])));
-        }
-        if (_help == Help.None && !_planner.Day.Any())
-            main.Children.Add(Label(T("Nothing in your day yet. Take something from your week or the backlog.", "Noch nichts in deinem Tag. Nimm etwas aus der Woche oder dem Backlog."), color: "Dim"));
-
-        Zone(main, i => _planner.Move(i, Place.Today));
         Zone(top, i => _planner.Move(i, Place.Today));
-        var side = Column(8, Heading(T("Next in your week", "Als Nächstes in der Woche"), 18));
-        side.Children.AddRange(_planner.LaterThisWeek.Select(i => ItemRow(i, [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today))])));
+        if (top.Children.Count > 0)
+            main.Children.Add(top);
+
+        var rest = Column(8);
+        if (_help != Help.None)
+            rest.Children.Add(HelpPanel());
+        else
+        {
+            var after = _planner.Day.Where(i => !i.Done && i.Colleague is null).Skip(1).ToList();
+            if (after.Count > 0)
+            {
+                rest.Children.Add(Sub(T("After that", "Danach")));
+                rest.Children.AddRange(after.Select(i => ItemRow(i, [("Now", T("Do now", "Jetzt"), () => _planner.DoNow(i))])));
+            }
+            var done = _planner.Day.Where(i => i.Done).ToList();
+            if (done.Count > 0)
+            {
+                rest.Children.Add(Sub(T("Done today", "Heute erledigt")));
+                rest.Children.AddRange(done.Select(i => ItemRow(i, [])));
+            }
+            if (!_planner.Day.Any())
+                rest.Children.Add(Label(T("Nothing in your day yet. Take something from your week or the backlog.", "Noch nichts in deinem Tag. Nimm etwas aus der Woche oder dem Backlog."), color: "Dim"));
+        }
+        Zone(rest, i => _planner.Move(i, Place.Today));
+        main.Children.Add(rest);
+        return Split(main, DayRail());
+    }
+
+    private Control DayRail()
+    {
+        var less = Button("Less", "−", () => _planner.MoreHoursToday(-.5)).Say(T("Fewer productive hours", "Weniger produktive Stunden"));
+        var more = Button("More", "+", () => _planner.MoreHoursToday(.5)).Say(T("More productive hours", "Mehr produktive Stunden"));
+        foreach (var step in new[] { less, more })
+            (step.Width, step.Height, step.MinHeight, step.Padding, step.FontSize) = (20, 20, 20, new(0), 13);
+        var hours = Row(5, less, Label(Hours(_planner.HoursOn(_planner.Today)), 14, FontWeight.SemiBold), more, Label(T("productive", "produktiv"), 14, color: "Dim"));
+        var mine = _planner.Day.Where(i => i.Colleague is null).ToList();
+        var rail = RailHours(T("Today", "Heute"), _planner.PlannedToday, _planner.HoursOn(_planner.Today), hours, mine);
+        foreach (var item in mine)
+        {
+            var row = new DockPanel();
+            var (dot, sum) = (Dot(item.Kind), Label(Hours(item.Hours), 13, color: "Dim"));
+            DockPanel.SetDock(dot, Dock.Left);
+            DockPanel.SetDock(sum, Dock.Right);
+            var title = Label(item.Title, 13, color: item.Done ? "Dim" : "Ink");
+            (title.TextWrapping, title.TextTrimming) = (TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+            row.Children.AddRange([dot, sum, title]);
+            rail.Children.Add(row);
+        }
+        var guessed = mine.Where(i => i.Guessed && !i.Done).Sum(i => i.Hours);
+        if (guessed > 0)
+            rail.Children.Add(Label(T($"{Hours(guessed)} of this is a guess", $"{Hours(guessed)} davon sind geschätzt"), 12, color: "Dim"));
+        var help = new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Margin = new(0, 18, 0, 0), Children = { Button("PlanDay", T("Plan my day", "Meinen Tag planen"), () => Ask(Help.Plan)) } };
+        if (_planner.Day.Count(i => !i.Done && i.Colleague is null) > 1)
+            help.Children.Add(Button("Wait", T("What can wait?", "Was kann warten?"), () => Ask(Help.Wait)));
+        rail.Children.Add(help);
+
+        var next = Column(10, RailTitle(T("Next in your week", "Als Nächstes in der Woche")));
+        next.Margin = new(0, 36, 0, 0);
+        next.Children.AddRange(_planner.LaterThisWeek.Select(i => RailItem(i, [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today))])));
         if (!_planner.LaterThisWeek.Any())
-            side.Children.Add(Label(T("Nothing else this week.", "Sonst nichts diese Woche."), color: "Dim"));
-        Zone(side, i => _planner.Move(i, Place.Week));
-        return Page(hero, main, side, top);
+            next.Children.Add(Label(T("Nothing else this week.", "Sonst nichts diese Woche."), 13, color: "Dim"));
+        Zone(next, i => _planner.Move(i, Place.Week));
+        rail.Children.Add(next);
+        return rail;
     }
 
     private Control WeekPage()
     {
-        var items = _planner.WeekWork.OrderBy(i => i.Place == Place.Week).ToList();
         var days = _planner.Plan.WeekDays;
-        var hours = Label(T($"{Hours(_planner.HoursThisWeek)} until Friday", $"{Hours(_planner.HoursThisWeek)} bis Freitag"), 16, FontWeight.Medium);
-        var room = _planner.HoursThisWeek - _planner.PlannedThisWeek;
-        var show = Button("WeekDays", days ? T("Without days", "Ohne Tage") : T("With days", "Mit Tagen"), () =>
+        Button View(string name, string text, bool on, bool set)
         {
-            _planner.Plan.WeekDays = !days;
-            _planner.Save();
-        });
-        var hero = Hero(T("This week", "Diese Woche"), room < 0 ? "breathe" : "tea", Calmilla.Week(_planner), _planner.PlannedThisWeek, _planner.HoursThisWeek, items, hours, items.Where(i => i.Guessed).Sum(i => i.Hours), Row(8, show));
-
-        var waiting = Column(8, Sub(T("Waiting for others", "Warten auf andere")));
-        waiting.Children.AddRange(_planner.WaitingForOthers.Select(i => ItemRow(i,
-            [("Ready", T("Resume", "Weiter"), () => _planner.Move(i, Place.Week))])));
-        if (!_planner.WaitingForOthers.Any())
-            waiting.Children.Add(Label(T("You are not waiting for anyone.", "Du wartest auf niemanden."), color: "Dim"));
-
-        if (days)
-            return WeekByDays(hero, waiting);
+            var button = Button(name, text, () =>
+            {
+                _planner.Plan.WeekDays = set;
+                _planner.Save();
+            });
+            (button.MinHeight, button.FontSize, button.Padding, button.BorderThickness, button.CornerRadius) = (28, 13, new(11, 1), new(0), new(7));
+            if (on)
+                (button.FontWeight, _) = (FontWeight.SemiBold, button.Paint(Avalonia.Controls.Button.BackgroundProperty, "Mist"));
+            else
+                button.Background = Brushes.Transparent;
+            return button;
+        }
+        var switches = Card(Row(2, View("AsList", T("List", "Liste"), !days, false), View("AsDays", T("Days", "Tage"), days, true)), radius: 9);
+        (switches.Padding, switches.VerticalAlignment) = (new(2), VerticalAlignment.Center);
+        var number = Label(WeekNumber(_planner.Today), 13, color: "Dim");
+        number.Margin = new(0, 7, 0, 0);
+        var heading = new DockPanel();
+        DockPanel.SetDock(switches, Dock.Right);
+        heading.Children.AddRange([switches, Row(10, Heading(T("This week", "Diese Woche"), 24), number)]);
 
         var today = Column(8, Sub(T("Today", "Heute")));
         today.Children.AddRange(_planner.Day.Where(i => !i.Done).Select(i => ItemRow(i, [("Later", T("Not today", "Nicht heute"), () => _planner.Move(i, Place.Week))])));
-        var later = Column(8, Sub(T("Later this week", "Später in dieser Woche")));
-        later.Children.AddRange(_planner.LaterThisWeek.Select(i => ItemRow(i,
-            [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today)), ("Back", T("Back", "Zurück"), () => _planner.Move(i, Place.Backlog))])));
         Zone(today, i => _planner.Move(i, Place.Today));
-        Zone(later, i => _planner.Move(i, Place.Week));
-        var left = Column(8, today, later);
-        return Page(hero, left, waiting);
-    }
-
-    /// <summary>The days of the week that are left, today first.</summary>
-    private IEnumerable<DateOnly> DaysLeftThisWeek() => Enumerable.Range(0, Math.Max(1, 5 - ((int)_planner.Today.DayOfWeek + 6) % 7)).Select(d => _planner.Today.AddDays(d));
-
-    private Control WeekByDays(Control hero, Control waiting)
-    {
-        var days = DaysLeftThisWeek().ToList();
-        var columns = new Grid { ColumnSpacing = 10 };
-        foreach (var day in days)
+        var later = Column(8);
+        void Group(string title, IEnumerable<Item> items, DateOnly? day, string name)
         {
-            var today = day == _planner.Today;
-            var items = (today ? _planner.Day.Where(i => !i.Done && i.Colleague is null) : _planner.LaterThisWeek.Where(i => i.On == day)).ToList();
-            var sum = items.Sum(i => i.Hours);
-            var column = Column(7, Label(today ? T("Today", "Heute") : DayName(day), 16, FontWeight.Medium),
-                Label(T($"{Hours(sum)} of {Hours(_planner.HoursOn(day))}", $"{Hours(sum)} von {Hours(_planner.HoursOn(day))}"), 13, color: sum > _planner.HoursOn(day) ? "Over" : "Dim"),
-                new Meter([.. items.Select(i => (i.Kind.ToString(), i.Hours))], _planner.HoursOn(day)));
-            column.Children.AddRange(items.Select(SmallCard));
-            var box = Card(column, today ? "Soft" : "Card", today ? "Edge" : "Line", 9);
-            (box.Name, box.MinHeight, box.VerticalAlignment) = ("Column" + (int)day.DayOfWeek, 180, VerticalAlignment.Stretch);
-            var date = day;
-            Zone(box, i => _planner.SetDay(i, date));
-            columns.ColumnDefinitions.Add(new(GridLength.Star));
-            Grid.SetColumn(box, columns.ColumnDefinitions.Count - 1);
-            columns.Children.Add(box);
+            var group = Column(8, Sub(title));
+            group.Name = name;
+            group.Children.AddRange(items.Select(i => ItemRow(i,
+                [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today)), ("Back", T("Back", "Zurück"), () => _planner.Move(i, Place.Backlog))])));
+            Zone(group, day is { } date ? i => _planner.SetDay(i, date) : i => _planner.Move(i, Place.Week));
+            later.Children.Add(group);
         }
-        var any = Column(8, Sub(T("Any day", "Irgendwann")));
-        any.Children.AddRange(_planner.LaterThisWeek.Where(i => i.On is null).Select(i => ItemRow(i,
-            [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today)), ("Back", T("Back", "Zurück"), () => _planner.Move(i, Place.Backlog))])));
-        if (!_planner.LaterThisWeek.Any(i => i.On is null))
-            any.Children.Add(Label(T("Everything has a day.", "Alles hat einen Tag."), color: "Dim"));
-        Zone(any, i => _planner.Move(i, Place.Week));
-        var under = new Grid { ColumnDefinitions = new("3*,2*"), ColumnSpacing = 24, Children = { any, waiting } };
-        Grid.SetColumn(waiting, 1);
-        var all = Column(16, columns, under);
-        all.Margin = new(24, 16, 24, 24);
-        DockPanel.SetDock(hero, Dock.Top);
-        return new DockPanel { Children = { hero, Scroll("Page", all) } };
+        if (days)
+        {
+            foreach (var day in _planner.DaysLeft.Skip(1))
+            {
+                var items = _planner.LaterThisWeek.Where(i => i.On == day).ToList();
+                Group(T($"{DayName(day)} · {Hours(items.Sum(i => i.Hours))} of {Hours(_planner.HoursOn(day))}", $"{DayName(day)} · {Hours(items.Sum(i => i.Hours))} von {Hours(_planner.HoursOn(day))}"), items, day, "Column" + (int)day.DayOfWeek);
+            }
+            Group(T("Any day", "Irgendwann"), _planner.LaterThisWeek.Where(i => i.On is null || i.On <= _planner.Today), null, "AnyDay");
+        }
+        else
+            Group(T("Later this week", "Später in dieser Woche"), _planner.LaterThisWeek, null, "Later");
+
+        var columns = new Grid { ColumnDefinitions = new("*,1.15*"), ColumnSpacing = 16, Children = { today, later } };
+        Grid.SetColumn(later, 1);
+        return Split(Column(14, heading, columns), WeekRail());
     }
 
-    /// <summary>An item in the column of a day: its name and hours. A click opens it, where the day can be changed.</summary>
-    private Control SmallCard(Item item)
+    /// <summary>The week's hours, whether the releases fit, and what waits for others.</summary>
+    private StackPanel WeekRail()
     {
-        var inside = Column(3, Label(item.Title, 13.5, FontWeight.Medium), Label($"{Below(item)} · {Hours(item.Hours)}", 12, color: "Dim"));
-        var open = Plain("Open" + item.Id, inside, () => Open(item)).Say(item.Title);
-        (open.HorizontalAlignment, open.Padding) = (HorizontalAlignment.Stretch, new(7, 5));
-        var card = Card(open);
-        card.Padding = new(0);
-        Draggable(card, item);
-        return card;
-    }
-
-    /// <summary>A header over two columns, and what goes over both of them.</summary>
-    private static Control Page(Control hero, Control left, Control right, Control? over = null)
-    {
-        var columns = new Grid { ColumnDefinitions = new("3*,2*"), ColumnSpacing = 24, Children = { left, right } };
-        Grid.SetColumn(right, 1);
-        var all = Column(16);
-        if (over is Panel { Children.Count: > 0 })
-            all.Children.Add(over);
-        all.Children.Add(columns);
-        all.Margin = new(24, 16, 24, 24);
-        DockPanel.SetDock(hero, Dock.Top);
-        return new DockPanel { Children = { hero, Scroll("Page", all) } };
+        var items = _planner.WeekWork.ToList();
+        var hours = Label(T($"{Hours(_planner.HoursThisWeek)} productive", $"{Hours(_planner.HoursThisWeek)} produktiv"), 14, color: "Dim");
+        var rail = RailHours(T("Week", "Woche"), _planner.PlannedThisWeek, _planner.HoursThisWeek, hours, items);
+        if (_planner.Plan.CalmillaTalks && _tab == Tab.Week)
+        {
+            var says = Label(Calmilla.Week(_planner), 13, color: "Dim");
+            says.Name = "Says";
+            rail.Children.Add(says);
+        }
+        foreach (var release in _planner.Plan.Releases.OrderBy(r => r.Due))
+        {
+            var look = Planning.Look(_planner, release);
+            var fits = Label(look.Over <= 0 ? T("fits", "passt") : T($"{Hours(look.Over)} too much", $"{Hours(look.Over)} zu viel"), 13, color: look.Over <= 0 ? "Review" : "Over");
+            var line = new DockPanel { Margin = new(0, 6, 0, 0) };
+            DockPanel.SetDock(fits, Dock.Right);
+            line.Children.AddRange([fits, Label(T($"{release.Name} is due {DayOfYear(release.Due)}", $"{release.Name} ist fällig am {DayOfYear(release.Due)}"), 13)]);
+            rail.Children.Add(line);
+        }
+        if (_tab == Tab.Week)
+        {
+            var waiting = Column(10, RailTitle(T("Waiting for others", "Warten auf andere")));
+            waiting.Margin = new(0, 36, 0, 0);
+            waiting.Children.AddRange(_planner.WaitingForOthers.Select(i => RailItem(i, [("Ready", T("Resume", "Weiter"), () => _planner.Move(i, Place.Week))])));
+            if (!_planner.WaitingForOthers.Any())
+                waiting.Children.Add(Label(T("You are not waiting for anyone.", "Du wartest auf niemanden."), 13, color: "Dim"));
+            rail.Children.Add(waiting);
+        }
+        return rail;
     }
 
     private static TextBlock Sub(string text)
@@ -245,58 +310,63 @@ internal sealed partial class MainWindow
         return label;
     }
 
+    /// <summary>The item you are on: what to do in it on the left, your notes on the right.</summary>
     private Control FocusCard(Item item)
     {
-        var title = Column(2, Label(item.Title, 24, FontWeight.Medium), Label(Below(item), 14, color: "Dim"));
-        var head = new DockPanel();
-        var hours = HoursChip(item);
-        DockPanel.SetDock(hours, Dock.Right);
-        hours.IsVisible = !Focused;
-        var sign = Sign(item.Kind);
-        sign.Margin = new(0, 0, 12, 0);
-        DockPanel.SetDock(sign, Dock.Left);
+        var focus = Focused;
+        var facts = Row(5, Label(string.Join(" · ", new[] { Below(item), item.State, item.Priority is { } p ? T($"Priority {p}", $"Priorität {p}") : "" }.Where(t => t.Length > 0)), 13.5, color: "Dim"));
+        if (!focus)
+            facts.Children.AddRange([Label("·", 13.5, color: "Dim"), HoursChip(item)]);
+        var title = Column(2, Label(item.Title, focus ? 28 : 20, FontWeight.SemiBold));
         var open = Plain("Open" + item.Id, title, () => Open(item)).Say(item.Title);
         open.Padding = new(0);
-        head.Children.AddRange([hours, sign, open]);
-
-        var left = Column(12);
-        var bar = new DockPanel();
-        var focus = Focused;
         var size = Button("FocusMode", focus ? T("Leave focus mode", "Fokusmodus verlassen") : T("Focus mode", "Fokusmodus"), () =>
         {
             _focus = !focus;
             Draw();
         });
-        (size.MinHeight, size.FontSize, size.Padding, size.Margin) = (28, 13, new(10, 2), new(12, 0, 0, 0));
+        (size.MinHeight, size.FontSize, size.Padding, size.Margin, size.VerticalAlignment) = (30, 13, new(11, 2), new(12, 0, 0, 0), VerticalAlignment.Top);
+        var head = new DockPanel();
         DockPanel.SetDock(size, Dock.Right);
-        bar.Children.Add(size);
-        bar.Children.Add(Label(T("Now", "Jetzt"), 13, FontWeight.Medium, "Accent"));
-        var card = Column(12, bar, head);
+        var dot = Dot(item.Kind);
+        (dot.VerticalAlignment, dot.Margin) = (VerticalAlignment.Top, new(0, focus ? 15 : 10, 11, 0));
+        DockPanel.SetDock(dot, Dock.Left);
+        head.Children.AddRange([size, dot, Column(2, open, facts)]);
+
+        var card = Column(12, head);
         if (item.StoppedAt is { } note)
             card.Children.Add(Card(Label(T($"You stopped here: {note}", $"Hier warst du: {note}")), "Stopped", "Stopped", 9));
+        var (steps, notes) = YourOwn(item, "Now");
+        var left = Column(12, steps);
+        var right = Column(12, notes);
+        if (item.Number is not null)
+        {
+            LoadComments(item);
+            left.Children.AddRange(Description(item, focus ? 30 : 6));
+            if (focus)
+                right.Children.AddRange(Comments(item));
+        }
+        var both = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = focus ? 34 : 24, Children = { left, right } };
+        Grid.SetColumn(right, 1);
+        card.Children.Add(both);
         // In focus mode they sit in their own bar under the card, out of the way of what you read.
         if (!focus && _cameUp)
             card.Children.Add(CameUpForm());
         else if (!focus)
         {
-            card.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { DoneButton(item), CameUpButton(), NotNowButton() } });
-            card.Children.AddRange(AzureActions(item));
+            var actions = new DockPanel();
+            var done = DoneButton(item);
+            (done.MinWidth, done.VerticalAlignment) = (110, VerticalAlignment.Bottom);
+            DockPanel.SetDock(done, Dock.Right);
+            var away = Column(8, Row(8, CameUpButton(), NotNowButton()));
+            away.Children.AddRange(AzureActions(item));
+            actions.Children.AddRange([done, away]);
+            card.Children.Add(actions);
         }
-        if (focus)
-            left.Children.AddRange(YourOwn(item, "Now"));
-        var about = focus ? About(item) : null;
-        if (focus && about is null)
-            card.Children.Add(left);
-        else if (about is not null)
-        {
-            var both = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 28, Margin = new(0, 4, 0, 0), Children = { left, about } };
-            Grid.SetColumn(about, 1);
-            card.Children.Add(both);
-        }
-        var border = Card(card, border: focus ? "Line" : "Edge", radius: 13);
+        var border = Card(card, border: focus ? "Line" : "Edge", radius: 14);
         border.Name = "Focus";
         Draggable(border, item);
-        (border.BorderThickness, border.Padding) = (new(focus ? 1 : 2), focus ? new(26, 20) : new(18, 14));
+        (border.BorderThickness, border.Padding) = (new(focus ? 1 : 2), focus ? new(34, 26) : new(18, 16));
         return border;
     }
 
@@ -357,10 +427,10 @@ internal sealed partial class MainWindow
             DockPanel.SetDock(done, Dock.Left);
             row.Children.Add(done);
         }
-        var sign = Sign(item.Kind);
-        sign.Margin = new(0, 0, 6, 0);
-        DockPanel.SetDock(sign, Dock.Left);
-        row.Children.Add(sign);
+        var dot = Dot(item.Kind);
+        dot.Margin = new(2, 0, 6, 0);
+        DockPanel.SetDock(dot, Dock.Left);
+        row.Children.Add(dot);
         var buttons = Row(6);
         foreach (var (name, text, click) in actions)
         {

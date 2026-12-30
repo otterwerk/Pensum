@@ -21,6 +21,15 @@ public static class Texts
 
     public static string DayName(DateOnly date) => (German ? GermanDays : EnglishDays)[((int)date.DayOfWeek + 6) % 7];
 
+    private static readonly string[] EnglishMonths = ["January", "February", "March", "April", "May", "June", "July", "August", "September", "October", "November", "December"];
+    private static readonly string[] GermanMonths = ["Januar", "Februar", "März", "April", "Mai", "Juni", "Juli", "August", "September", "Oktober", "November", "Dezember"];
+
+    /// <summary>"30 December", in German "30. Dezember".</summary>
+    public static string DayOfYear(DateOnly date) => German ? $"{date.Day}. {GermanMonths[date.Month - 1]}" : $"{date.Day} {EnglishMonths[date.Month - 1]}";
+
+    /// <summary>The calendar week, "week 53" or "KW 53".</summary>
+    public static string WeekNumber(DateOnly date) => $"{(German ? "KW" : "week")} {ISOWeek.GetWeekOfYear(date.ToDateTime(default))}";
+
     /// <summary>2.5 → "2.5 h", in German "2,5 h"; 0.5 → "30 min"</summary>
     public static string Hours(double hours)
     {

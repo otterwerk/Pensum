@@ -3,7 +3,7 @@
 - **Now** is the first open item of your day. *Done* moves on, *Not now* puts it behind the others.
 - **Something came up** asks what it is and where you stopped. The new thing goes first, and your note waits on the old one.
 - **Do now** brings another item of the day to the front.
-- A **thought** is a quick note from the field at the top. It isn't a work item and stays on your computer.
+- A **thought** is a quick note from the field in the top bar. Enter keeps it. It isn't a work item and stays on your computer.
 
 ## Hours
 
@@ -11,7 +11,7 @@ An item has the hours from its board, or a guess for its type: 3 for a user stor
 half an hour for a review or a thought. A guess is slanted and starts with ~. Click the hours to set your own.
 
 **Productive hours** are what is left for your own work without meetings. Set them for each weekday in the settings, or for
-today with − and +. You can plan more than fits. Pensum says so and never stops you.
+today with − and + in the column on the right. You can plan more than fits. Pensum says so and never stops you.
 
 ## Moving things
 
@@ -20,12 +20,14 @@ bottom takes it back.
 
 ## The week
 
-**With days** shows the days that are left. Drag an item onto a day, or open it and pick one. When that day comes, the item
+**Days**, at the top of the Week page, splits what comes later into the days that are left. Drag an item onto a day, or open it and pick one. When that day comes, the item
 is in your day. **Waiting for someone**, in an item's details, sets it aside; it doesn't count against your week.
 
 ## A new day
 
-What is done leaves your plan. Everything else stays where it was, and Pensum says how much is left from before.
+What is done leaves your plan. Everything else stays where it was. On the first look of a day Calmilla asks whether you want
+to plan it, with what is still there from before. On the first look of a week she proposes a day for everything in your week.
+*Not now* closes it until tomorrow. She only asks when you let her talk.
 
 ## Plan my day
 
@@ -53,8 +55,8 @@ is assigned to you.
 
 ## The item you are on
 
-It sits at the top of the Day page. **Focus mode** gives it the room: its description and latest comments next to your
-own **checklist** and **notes**. The lists and numbers go away, the top bar shrinks and fades, and Calmilla puts on her headphones and works along.
+It sits at the top of the Day page, with its **checklist**, your **notes** and its description. **Focus mode** gives it the
+whole window, with the latest comments too. The lists and numbers go away, the top bar fades, and Calmilla puts on her headphones and works along.
 Point at the top bar, or type in it, and it is back in full, so a passing thought can still be written down.
 *Leave focus mode* or Esc ends it. Every other item has the same checklist and notes in its details.
 
