@@ -14,6 +14,10 @@ public sealed class Plan
     /// <summary>"Light", "Dark" or null to follow the computer.</summary>
     public string? Look { get; set; }
     public bool CalmillaTalks { get; set; } = true;
+    /// <summary>Queries with a date only you see. Their work comes first.</summary>
+    public List<Release> Releases { get; set; } = [];
+    /// <summary>How "Plan my day" picks, in your order.</summary>
+    public List<Rule> Rules { get; set; } = [];
     /// <summary>The connection to Azure DevOps, or null while you try the app with samples.</summary>
     public AzureSettings? Azure { get; set; }
 }
@@ -110,7 +114,7 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     {
         if (string.IsNullOrWhiteSpace(text))
             return null;
-        var item = new Item { Id = NextId(), Kind = Kind.Thought, InLists = [Lists.Thoughts], Title = text.Trim(), Place = place };
+        var item = new Item { Id = NextId(), Kind = Kind.Thought, InLists = [Lists.Thoughts], Added = Today, Title = text.Trim(), Place = place };
         Plan.Items.Add(item);
         Change();
         return item;
@@ -140,9 +144,9 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     public void Save() => Change();
 
     /// <summary>The backlog lists in the order they are shown.</summary>
-    public IEnumerable<string> ShownLists => Plan.Azure is { } azure
-        ? [.. azure.Queries.Select(q => q.Id), Lists.Mine, Lists.Reviews, Lists.Thoughts]
-        : [Lists.Next, Lists.Mine, Lists.Reviews, Lists.Thoughts];
+    public IEnumerable<string> ShownLists => [.. Plan.Releases.OrderBy(r => r.Due).Select(r => r.Id),
+        .. Plan.Azure is { } azure ? azure.Queries.Select(q => q.Id) : [Lists.Next],
+        Lists.Mine, Lists.Reviews, Lists.Thoughts];
 
     private int NextId() => Plan.Items.Count == 0 ? 1 : Plan.Items.Max(i => i.Id) + 1;
 }

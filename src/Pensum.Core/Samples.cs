@@ -30,6 +30,10 @@ public static class Samples
         Add(Kind.Review, Lists.Reviews, Place.Backlog, null, 518, T("Faster search", "Schnellere Suche"), null, null, "Waiting for you");
         Add(Kind.Thought, Lists.Thoughts, Place.Backlog, null, null, T("A checklist for release day", "Checkliste für den Release-Tag"), null, null, "");
         Add(Kind.Thought, Lists.Thoughts, Place.Backlog, null, null, T("Could the logs be easier to read?", "Könnten die Logs lesbarer sein?"), null, null, "");
+        plan.Releases.Add(new() { Id = "release", Name = T("Release 4.2", "Release 4.2"), Due = today.AddDays(5), Sample = true });
+        foreach (var item in plan.Items.Where(i => i.Number is 1850 or 1863 or 1864 or 1898 or 1866))
+            item.InLists.Add("release");
+        plan.Items.First(i => i.Title == T("A checklist for release day", "Checkliste für den Release-Tag")).Added = today.AddDays(-20);
         plan.Items[0].StoppedAt = T("Import works, export still to check", "Import geht, Export noch prüfen");
         return plan;
     }

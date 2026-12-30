@@ -132,6 +132,31 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task Pensum_plans_your_day_and_says_what_can_wait() => On((w, p) =>
+    {
+        var before = p.Day.Count();
+        Click(w, "PlanDay");
+        Shot(w, "plan");
+        Click(w, "Take");
+        Assert.True(p.Day.Count() > before);
+        p.Plan.Special[p.Today] = 2;
+        p.Save();
+        Click(w, "Wait");
+        Shot(w, "wait");
+        Click(w, "Take");
+        Assert.True(p.Day.Count() < before + 6);
+        Click(w, "PlanDay");
+        Click(w, "Why");
+        Shot(w, "rules");
+        Click(w, "UpWeek");
+        Assert.Equal(Pick.Week, p.Plan.Rules[3].Pick);
+        w.Go(Tab.Backlog);
+        Click(w, "Listrelease");
+        Shot(w, "release");
+        Assert.Contains(Words(w), t => t.Contains("productive before then"));
+    });
+
+    [Fact]
     public Task You_connect_and_add_a_query_in_the_settings() => Session.Dispatch(async () =>
     {
         var at = new DateTime(2026, 12, 30, 9, 0, 0);
@@ -189,10 +214,19 @@ public sealed class WindowTests
                     Shot(fresh, "de-" + tab.ToString().ToLowerInvariant());
                 words.AddRange(Words(fresh));
             }
+            fresh.Go(Tab.Day);
+            foreach (var button in new[] { "PlanDay", "Why" })
+            {
+                Click(fresh, button);
+                words.AddRange(Words(fresh));
+            }
+            fresh.Go(Tab.Backlog);
+            Click(fresh, "Listrelease");
+            words.AddRange(Words(fresh));
             fresh.Close();
         }
         // Titles of the samples were made once, in the language of the first start.
-        var titles = p.Plan.Items.SelectMany(i => new[] { i.Title, i.StoppedAt ?? "" }).ToHashSet();
+        var titles = p.Plan.Items.SelectMany(i => new[] { i.Title, i.StoppedAt ?? "" }).Concat(p.Plan.Releases.Select(r => r.Name)).ToHashSet();
         var left = german.Intersect(english).Where(t => !titles.Contains(t) && !same.Contains(t.Split("  ")[0]) && !System.Text.RegularExpressions.Regex.IsMatch(t, @"^(Bug|Review) \d+|^[\d.,]+ (h|min)")).ToList();
         Assert.True(left.Count == 0, "Still in English: " + string.Join(" | ", left));
     });

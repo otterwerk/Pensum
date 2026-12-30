@@ -12,7 +12,7 @@ namespace Pensum;
 internal sealed partial class MainWindow
 {
     /// <summary>The top of Day and Week: how full it is, and Calmilla.</summary>
-    private Control Hero(string title, string pose, string line, double planned, double capacity, IEnumerable<Item> items, Control hours, double guessed)
+    private Control Hero(string title, string pose, string line, double planned, double capacity, IEnumerable<Item> items, Control hours, double guessed, Control? buttons = null)
     {
         var room = capacity - planned;
         var left = Label(room >= 0 ? T($"Room for {Hours(room)}", $"{Hours(room)} frei") : T($"{Hours(-room)} too much", $"{Hours(-room)} zu viel"), 16, FontWeight.Medium, room >= 0 ? "Ink" : "Over");
@@ -20,6 +20,8 @@ internal sealed partial class MainWindow
         if (guessed > 0)
             numbers.Children.Add(Label(T($"{Hours(guessed)} guessed", $"{Hours(guessed)} geschätzt"), 14, color: "Dim"));
         var text = Column(9, Heading(title, 27), numbers, new Meter([.. items.Select(i => (i.Kind.ToString(), i.Hours))], capacity));
+        if (buttons is not null)
+            text.Children.Add(buttons);
         text.Margin = new(28, 16, 0, 34);
         text.VerticalAlignment = VerticalAlignment.Center;
 
@@ -54,24 +56,29 @@ internal sealed partial class MainWindow
         var more = Button("More", "+", () => _planner.MoreHoursToday(.5)).Say(T("More productive hours", "Mehr produktive Stunden"));
         (less.MinHeight, less.Padding, more.MinHeight, more.Padding) = (28, new(9, 0), 28, new(9, 0));
         var hours = Row(6, less, Label(Hours(_planner.HoursOn(today)), 16, FontWeight.Medium), more, Label(T("productive hours", "produktiven Stunden"), 16));
-        var hero = Hero(DayName(today), pose, line, _planner.PlannedToday, _planner.HoursOn(today), _planner.Day, hours, _planner.Day.Where(i => i.Guessed && !i.Done).Sum(i => i.Hours));
+        var help = Row(8, Button("PlanDay", T("Plan my day", "Meinen Tag planen"), () => Ask(Help.Plan)));
+        if (_planner.Day.Count(i => !i.Done) > 1)
+            help.Children.Add(Button("Wait", T("What can wait?", "Was kann warten?"), () => Ask(Help.Wait)));
+        var hero = Hero(DayName(today), pose, line, _planner.PlannedToday, _planner.HoursOn(today), _planner.Day, hours, _planner.Day.Where(i => i.Guessed && !i.Done).Sum(i => i.Hours), help);
 
         var main = Column(8);
-        if (_planner.Now is { } now)
+        if (_help == Help.None && _planner.Now is { } now)
             main.Children.Add(NowCard(now));
         var rest = _planner.Day.Where(i => !i.Done).Skip(1).ToList();
-        if (rest.Count > 0)
+        if (_help != Help.None)
+            main.Children.Add(HelpPanel());
+        else if (rest.Count > 0)
         {
             main.Children.Add(Sub(T("After that", "Danach")));
             main.Children.AddRange(rest.Select(i => ItemRow(i, [("Now", T("Do now", "Jetzt"), () => _planner.DoNow(i))])));
         }
         var done = _planner.Day.Where(i => i.Done).ToList();
-        if (done.Count > 0)
+        if (_help == Help.None && done.Count > 0)
         {
             main.Children.Add(Sub(T("Done today", "Heute erledigt")));
             main.Children.AddRange(done.Select(i => ItemRow(i, [])));
         }
-        if (!_planner.Day.Any())
+        if (_help == Help.None && !_planner.Day.Any())
             main.Children.Add(Label(T("Nothing in your day yet. Take something from your week or the backlog.", "Noch nichts in deinem Tag. Nimm etwas aus der Woche oder dem Backlog."), color: "Dim"));
 
         var side = Column(8, Heading(T("Next in your week", "Als Nächstes in der Woche"), 18));
@@ -203,6 +210,8 @@ internal sealed partial class MainWindow
         var below = item.Colleague is { } who ? T($"{Below(item)} · {who} has it", $"{Below(item)} · bei {who}") : Below(item);
         if (item.Gone && !item.Done)
             below += T(" · in none of your lists any more", " · in keiner deiner Listen mehr");
+        if (Planning.ReleaseOf(_planner, item) is { } release)
+            below += $" · {release.Name}";
         var open = Plain("Open" + item.Id, Column(1, title, Label(below, 13, color: "Dim")), () => Open(item)).Say(item.Title);
         open.Padding = new(6, 3);
         open.HorizontalAlignment = HorizontalAlignment.Stretch;
