@@ -5,7 +5,7 @@ using InstallKit;
 return InstallerHost.Run(args, plan =>
     plan.App(AppBuilder.Create("Pensum")
         .WithPublisher("Otterwerk", "madebyotters@gmail.com")
-        .WithDescription("A calm planner for people who work with Azure DevOps.")
+        .WithDescription("A calm planner that never puts more on your day than fits.")
         .WithAppId("io.github.otterwerk.Pensum") // never change this: Flatpak would see another app
         .WithMainExecutable("Pensum")
         .WithIcon("icon.png")
