@@ -1,3 +1,4 @@
+using OtterKit.App;
 using System.Net;
 using System.Text;
 using System.Text.Json.Nodes;
@@ -188,4 +189,8 @@ internal sealed class MemoryTokens : ITokenStore
     public string? Read(string organization) => Kept.GetValueOrDefault(organization);
     public void Write(string organization, string token) => Kept[organization] = token;
     public void Delete(string organization) => Kept.Remove(organization);
+    /// <summary>What another app keeps.</summary>
+    public Dictionary<SavedToken, string> Elsewhere { get; } = [];
+    public IReadOnlyList<SavedToken> Others() => [.. Elsewhere.Keys];
+    public string? Borrow(SavedToken other) => Elsewhere.GetValueOrDefault(other);
 }
