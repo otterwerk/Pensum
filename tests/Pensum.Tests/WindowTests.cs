@@ -174,7 +174,7 @@ public sealed class WindowTests
     public Task German_leaves_nothing_in_English() => On((w, p) =>
     {
         // The same in both languages
-        string[] same = ["Pensum", "Backlog", "Bug", "Review", "Reviews", "OK", "Pull Requests", "English", "Deutsch", "Azure DevOps", "https://dev.azure.com/…", "<MM/dd/yyyy>"];
+        string[] same = ["Pensum", "Backlog", "Bug", "Review", "Reviews", "OK", "Pull Requests", "English", "Deutsch", "Azure DevOps", "https://dev.azure.com/…"];
         List<string> english = [], german = [];
         foreach (var (language, words) in new[] { (Language.English, english), (Language.German, german) })
         {

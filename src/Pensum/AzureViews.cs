@@ -81,7 +81,7 @@ internal sealed partial class MainWindow
             token.PasswordChar = '•';
             column.Children.Add(token);
             column.Children.Add(Dim(T("When the token expires, so Pensum can tell you in time (optional)", "Wann das Token abläuft, damit Pensum rechtzeitig Bescheid sagt (optional)")));
-            var expires = new CalendarDatePicker { Name = "Expires", SelectedDate = _expires, Width = 220 }.Say(T("Token expires on", "Token läuft ab am"));
+            var expires = new CalendarDatePicker { Name = "Expires", SelectedDate = _expires, PlaceholderText = T("Date", "Datum"), Width = 220 }.Say(T("Token expires on", "Token läuft ab am"));
             expires.SelectedDateChanged += (_, _) => _expires = expires.SelectedDate;
             column.Children.Add(expires);
             if (_connection is { KeepsToken: false })
