@@ -20,13 +20,17 @@ internal sealed partial class MainWindow : Window
     private Panel _page = new();
     private StackPanel _tabs = new();
     private Tab _tab = Tab.Day;
-    private Source _source = Source.Next;
+    private string _list = Lists.Next;
+    private readonly Connection? _connection;
     private Item? _open;
     private bool _cameUp;
+    private string _what = "", _where = "";
 
-    public MainWindow(Planner planner)
+    public MainWindow(Planner planner, Connection? connection = null)
     {
-        _planner = planner;
+        (_planner, _connection) = (planner, connection);
+        if (connection is not null)
+            connection.Changed += Draw;
         Title = "Pensum";
         (Width, Height, MinWidth, MinHeight) = (1140, 780, 760, 520);
         Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Pensum/Assets/icon.png")));
@@ -114,6 +118,11 @@ internal sealed partial class MainWindow : Window
         // Keeps the place in a long list
         var offsets = Scrolls(_page).Select(s => (s.Name, s.Offset)).ToList();
         var view = _tab switch { Tab.Day => DayPage(), Tab.Week => WeekPage(), Tab.Backlog => BacklogPage(), _ => SettingsPage() };
+        if (Notice() is { } notice)
+        {
+            DockPanel.SetDock(notice, Dock.Top);
+            view = new DockPanel { Children = { notice, view } };
+        }
         _page.Children.Clear();
         _page.Children.Add(view);
         if (_open is not null && _planner.Find(_open.Id) is not null)

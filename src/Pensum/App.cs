@@ -23,12 +23,20 @@ internal sealed class App : Application
             var plan = store.Load() ?? Samples.Plan(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), Language.System);
             var planner = new Planner(plan, clock);
             planner.Changed += () => store.Save(plan);
-            var window = new MainWindow(planner);
+            var connection = new Connection(planner, new TokenStore(), AzureClient.Web(), clock);
+            var window = new MainWindow(planner, connection);
             desktop.MainWindow = window;
             // The app may stay open over night.
             var minute = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
-            minute.Tick += (_, _) => planner.NewDay();
+            var minutes = 0;
+            minute.Tick += async (_, _) =>
+            {
+                planner.NewDay();
+                if (++minutes % 5 == 0)
+                    await connection.Refresh();
+            };
             minute.Start();
+            window.Opened += async (_, _) => await connection.Refresh();
         }
         base.OnFrameworkInitializationCompleted();
     }

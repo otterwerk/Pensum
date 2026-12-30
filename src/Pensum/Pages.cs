@@ -121,7 +121,7 @@ internal sealed partial class MainWindow
         var sign = Sign(item.Kind);
         sign.Margin = new(0, 0, 12, 0);
         DockPanel.SetDock(sign, Dock.Left);
-        var open = Plain("Open" + item.Id, title, () => { _open = item; Draw(); }).Say(item.Title);
+        var open = Plain("Open" + item.Id, title, () => Open(item)).Say(item.Title);
         open.Padding = new(0);
         head.Children.AddRange([hours, sign, open]);
 
@@ -148,20 +148,24 @@ internal sealed partial class MainWindow
 
     private Control CameUpForm()
     {
-        var what = new TextBox { Name = "What", PlaceholderText = T("What came up?", "Was kam dazwischen?") }.Say(T("What came up", "Was dazwischen kam"));
-        var where = new TextBox { Name = "Where", PlaceholderText = T("Where did you stop? So you find your way back", "Wo warst du gerade? Damit du zurückfindest") }.Say(T("Where you stopped", "Wo du warst"));
+        var what = new TextBox { Name = "What", Text = _what, PlaceholderText = T("What came up?", "Was kam dazwischen?") }.Say(T("What came up", "Was dazwischen kam"));
+        var where = new TextBox { Name = "Where", Text = _where, PlaceholderText = T("Where did you stop? So you find your way back", "Wo warst du gerade? Damit du zurückfindest") }.Say(T("Where you stopped", "Wo du warst"));
+        // Kept, because what Azure reads in between draws the page anew.
+        what.TextChanged += (_, _) => _what = what.Text ?? "";
+        where.TextChanged += (_, _) => _where = where.Text ?? "";
         void Ok()
         {
-            _cameUp = false;
-            _planner.SomethingCameUp(what.Text ?? "", where.Text ?? "");
+            var (said, at) = (_what, _where);
+            (_cameUp, _what, _where) = (false, "", "");
+            _planner.SomethingCameUp(said, at);
         }
         foreach (var box in new[] { what, where })
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Ok(); };
         what.AttachedToVisualTree += (_, _) => what.Focus();
-        return Column(8, what, where, Row(8, Button("CameUpOk", "OK", Ok, main: true), Button("CameUpCancel", T("Cancel", "Abbrechen"), () => { _cameUp = false; Draw(); })));
+        return Column(8, what, where, Row(8, Button("CameUpOk", "OK", Ok, main: true), Button("CameUpCancel", T("Cancel", "Abbrechen"), () => { (_cameUp, _what, _where) = (false, "", ""); Draw(); })));
     }
 
-    private static string Below(Item item) => item.Number is { } n ? $"{Name(item.Kind)} {n}" : Name(item.Kind);
+    private static string Below(Item item) => item.Number is { } n ? $"{item.Type ?? Name(item.Kind)} {n}" : Name(item.Kind);
 
     /// <summary>One item in a list, with what you can do with it.</summary>
     private Control ItemRow(Item item, (string Name, string Text, Action Click)[] actions, bool check = true)
@@ -197,7 +201,9 @@ internal sealed partial class MainWindow
         if (item.Done)
             title.TextDecorations = TextDecorations.Strikethrough;
         var below = item.Colleague is { } who ? T($"{Below(item)} · {who} has it", $"{Below(item)} · bei {who}") : Below(item);
-        var open = Plain("Open" + item.Id, Column(1, title, Label(below, 13, color: "Dim")), () => { _open = item; Draw(); }).Say(item.Title);
+        if (item.Gone && !item.Done)
+            below += T(" · in none of your lists any more", " · in keiner deiner Listen mehr");
+        var open = Plain("Open" + item.Id, Column(1, title, Label(below, 13, color: "Dim")), () => Open(item)).Say(item.Title);
         open.Padding = new(6, 3);
         open.HorizontalAlignment = HorizontalAlignment.Stretch;
         row.Children.Add(open);

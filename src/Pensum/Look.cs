@@ -41,6 +41,7 @@ internal static class Look
         ["TestCase"] = ("#57606A", "#A9B2BD"),
         ["Review"] = ("#2F9468", "#72CBA3"),
         ["Thought"] = ("#C98A1B", "#EDB45A"),
+        ["Other"] = ("#7A5BC0", "#B9A4F0"),
     };
 
     public static IBrush Paint(string color) => new ImmutableSolidColorBrush(Color.Parse(color));
@@ -144,7 +145,7 @@ internal static class Look
     public static string Name(Kind kind) => kind switch
     {
         Kind.Story => Texts.T("User story", "User Story"), Kind.Bug => "Bug", Kind.Task => Texts.T("Task", "Aufgabe"),
-        Kind.TestCase => Texts.T("Test case", "Testfall"), Kind.Review => "Review", _ => Texts.T("My thought", "Mein Gedanke"),
+        Kind.TestCase => Texts.T("Test case", "Testfall"), Kind.Review => "Review", Kind.Thought => Texts.T("My thought", "Mein Gedanke"), _ => "Item",
     };
 
     private static string Icon(Kind kind) => kind switch
@@ -153,6 +154,7 @@ internal static class Look
         Kind.Bug => "M5 7A3 3 0 0 1 11 7V10A3 3 0 0 1 5 10ZM5 8H2M14 8H11M5 11L3 13M11 11L13 13M5.5 5L4 3M10.5 5L12 3",
         Kind.Task => "M3 3H13V14H3ZM6 2H10V4H6ZM5.5 9L7.5 11L11 7",
         Kind.TestCase => "M6 2H10M7 2V6L3.5 13A1 1 0 0 0 4.5 14H11.5A1 1 0 0 0 12.5 13L9 6V2M5.5 10H10.5",
+        Kind.Other => "M3 2.5H13V13.5H3ZM5.5 6H10.5M5.5 9.5H9",
         Kind.Review => "M1.5 8C4 3.5 12 3.5 14.5 8C12 12.5 4 12.5 1.5 8ZM8 6.2A1.8 1.8 0 1 0 8 9.8A1.8 1.8 0 1 0 8 6.2",
         _ => "M8 2A4.2 4.2 0 0 1 10.5 9.5V11.5H5.5V9.5A4.2 4.2 0 0 1 8 2M6 14H10",
     };
