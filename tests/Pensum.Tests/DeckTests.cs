@@ -58,13 +58,15 @@ public sealed class DeckTests
     }
 
     /// <summary>Enough of Dockhand's interface to talk to: it allows the app, and sends what the test says.</summary>
-    private sealed class FakeDockhand : IDisposable
+    internal sealed class FakeDockhand : IDisposable
     {
         private readonly HttpListener _listener = new();
         private readonly CancellationTokenSource _stop = new();
         private Stream? _events;
         public int Port { get; }
         public bool Refuse { get; set; }
+        /// <summary>A Dockhand from before the otters visited.</summary>
+        public bool Older { get; set; }
         public List<(string Method, string Path, string Body)> Calls { get; } = [];
 
         public FakeDockhand()
@@ -105,7 +107,7 @@ public sealed class DeckTests
                         await Event("""{"event":"hello"}""");
                         continue;
                     }
-                    response.StatusCode = Refuse && request.HttpMethod == "POST" ? 403 : 200;
+                    response.StatusCode = Refuse && request.HttpMethod == "POST" ? 403 : Older && path.EndsWith("/focus") ? 404 : 200;
                     var answer = request.HttpMethod == "POST" ? """{"ok":true,"token":"secret"}""" : """{"ok":true}""";
                     response.Close(Encoding.UTF8.GetBytes(answer), false);
                 }
@@ -161,6 +163,35 @@ public sealed class DeckTests
         await Until(() => dockhand.Calls.Any(c => c is ("DELETE", "/v1/apps/pensum", _)));
         Assert.Null(p.Plan.DeckToken);
         Assert.Equal(DeckState.Off, link.State);
+    }
+
+    [Theory]
+    [InlineData(false)]
+    [InlineData(true)]
+    public async Task Focus_mode_is_told_to_Dockhand_and_an_older_one_keeps_its_keys(bool older)
+    {
+        using var dockhand = new FakeDockhand { Older = older };
+        var (p, window) = (Sample(), new Window());
+        var turn = new Lock();
+        using var link = new DeckLink(p, window, work => { lock (turn) work(); }, "pensum", dockhand.Port, TimeSpan.FromMilliseconds(20));
+        link.SetEnabled(true);
+        await Until(() => link.State == DeckState.Connected && dockhand.Bodies("/focus").Count == 1);
+        await dockhand.Event("""{"event":"appear","action":"focus","instance":"main:key0"}""");
+        await Until(() => dockhand.Bodies("/state").Count == 1);
+        Assert.False(link.Visiting);
+
+        lock (turn)
+        {
+            window.InFocus = true;
+            link.Refresh();
+        }
+        await Until(() => dockhand.Bodies("/focus").Count == 2 && dockhand.Bodies("/state").Count == 2);
+        var sent = JsonNode.Parse(dockhand.Bodies("/focus")[1])!;
+        Assert.Equal((true, true, true), ((bool)sent["on"]!, (bool)sent["visits"]!, (bool)sent["quiet"]!));
+        if (!older)
+            await Until(() => link.Visiting);
+        Assert.Equal(!older, link.Visiting);
+        Assert.Equal(DeckState.Connected, link.State);
     }
 
     [Fact]

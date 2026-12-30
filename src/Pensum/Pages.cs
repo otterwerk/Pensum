@@ -58,6 +58,12 @@ internal sealed partial class MainWindow
         var head = new DockPanel();
         DockPanel.SetDock(otter, Dock.Right);
         head.Children.Add(otter);
+        if (_deck?.Visiting == true)
+        {
+            var guest = new Image { Name = "Dockmar", Source = Otters.Dockmar, Width = 76, Height = 76, Margin = new(12, 8, -8, 0) }.Say(T("Dockmar, the otter from Dockhand", "Dockmar, der Otter von Dockhand"));
+            DockPanel.SetDock(guest, Dock.Right);
+            head.Children.Add(guest);
+        }
         if (_planner.Plan.CalmillaTalks)
         {
             var bubble = Card(Label(Calmilla.Focus(), 14), radius: 12);

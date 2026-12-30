@@ -238,7 +238,38 @@ public sealed class WindowTests
         w.Deck = link;
         Click(w, "TabSettings");
         Assert.Contains("Control Pensum from my deck", Words(w));
+        Assert.DoesNotContain("The otters visit each other in focus mode", Words(w));
+        p.Plan.Deck = true;
+        w.Go(Tab.Settings);
+        Dispatcher.UIThread.RunJobs();
+        Find<CheckBox>(w, "Quiet").IsChecked = false;
+        Assert.False(p.Plan.DeckQuiet);
+        Assert.True(p.Plan.DeckVisits);
         Shot(w, "settings-deck");
+    });
+
+    [Fact]
+    public Task Dockmar_visits_in_focus_mode() => On((w, p) =>
+    {
+        using var dockhand = new DeckTests.FakeDockhand();
+        using var link = new DeckLink(p, w, work => Dispatcher.UIThread.Post(work), port: dockhand.Port);
+        w.Deck = link;
+        link.SetEnabled(true);
+        for (var i = 0; i < 500 && dockhand.Bodies("/focus").Count == 0; i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+        Click(w, "FocusMode");
+        for (var i = 0; i < 500 && !(link.Visiting && dockhand.Bodies("/focus").Count == 2); i++)
+        {
+            Dispatcher.UIThread.RunJobs();
+            Thread.Sleep(10);
+        }
+        Dispatcher.UIThread.RunJobs();
+        Assert.NotNull(Find<Image>(w, "Dockmar"));
+        Shot(w, "focus-visit");
+        link.SetEnabled(false);
     });
 
     [Fact]

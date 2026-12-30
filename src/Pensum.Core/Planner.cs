@@ -20,6 +20,10 @@ public sealed class Plan
     /// <summary>Whether Pensum offers keys to Dockhand, and what Dockhand gave it to prove that you allowed it.</summary>
     public bool Deck { get; set; }
     public string? DeckToken { get; set; }
+    /// <summary>In focus mode Calmilla visits Dockmar on the deck, and he visits her in the window.</summary>
+    public bool DeckVisits { get; set; } = true;
+    /// <summary>In focus mode the keys of other apps fade.</summary>
+    public bool DeckQuiet { get; set; } = true;
     /// <summary>Whether you have seen the first start.</summary>
     public bool Welcomed { get; set; } = true;
     /// <summary>Queries with a date only you see. Their work comes first.</summary>
