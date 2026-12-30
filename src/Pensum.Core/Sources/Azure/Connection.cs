@@ -16,7 +16,6 @@ public sealed partial class Connection : ISource
     public SourceKind Source => SourceKind.AzureDevOps;
     public bool Connected => Settings is not null;
 
-
     private readonly Planner planner;
     private readonly ITokenStore tokens;
     private readonly HttpClient http;
@@ -77,11 +76,12 @@ public sealed partial class Connection : ISource
             tokens.Delete(other.Organization);
             RemoveAzureItems();
         }
+        ForgetNeeds();
         planner.Plan.Releases.RemoveAll(r => r.Sample);
         planner.Plan.Azure = new()
         {
             Organization = name, Me = me.Id, MyName = me.Name, MyAccount = me.Account, Expires = expires,
-            Writes = before?.Writes ?? false, Buttons = before?.Buttons ?? [],
+            Writes = before?.Writes ?? false, Builds = before?.Builds ?? true, Approvals = before?.Approvals ?? true, Feedback = before?.Feedback ?? true, Buttons = before?.Buttons ?? [],
             NewProject = before?.NewProject ?? "", NewType = before?.NewType ?? "Task",
             Queries = before?.Queries ?? [], HoursFields = before?.HoursFields ?? [],
         };
@@ -97,6 +97,7 @@ public sealed partial class Connection : ISource
             return;
         tokens.Delete(s.Organization);
         RemoveAzureItems();
+        ForgetNeeds();
         (planner.Plan.Azure, Problem, ReadAt, Failed) = (null, null, null, new Dictionary<string, AzureProblem>());
         planner.Save();
     }
@@ -125,15 +126,27 @@ public sealed partial class Connection : ISource
         {
             var planned = planner.Plan.Items.Where(i => !i.Sample && i.Kind is not (Kind.Thought or Kind.Review) && i.Number is not null && i.Place != Place.Backlog)
                 .Select(i => i.Number!.Value).ToList();
-            var found = await Sync.Read(client, settings, planner.Plan.Releases, planned);
+            var groups = await MyGroups(client, settings.Me);
+            var found = await Sync.Read(client, settings, planner.Plan.Releases, planned, groups);
             if (settings != Settings)
                 return;
             (Problem, ReadAt, Failed) = (null, clock.GetLocalNow(), found.Failed);
             Sync.Apply(planner, found);
+            await ReadNeeds(client, settings, found.Projects, groups, found.Requests);
         }
         catch (AzureException e)
         {
             Problem = e.Problem;
+            // With a token that works, a refused read means a right is missing.
+            if (e.Problem == AzureProblem.Token)
+                try
+                {
+                    await client.Me();
+                    Problem = AzureProblem.NotAllowed;
+                }
+                catch (AzureException)
+                {
+                }
         }
         finally
         {
@@ -142,6 +155,9 @@ public sealed partial class Connection : ISource
             _refused.Clear();
             Changed?.Invoke();
         }
+        // Once, and again when something was refused, so the settings can name what is missing.
+        if (CheckedAt is null || Problem == AzureProblem.NotAllowed || Failed.Values.Contains(AzureProblem.NotAllowed) || Rights.Values.Contains(false))
+            await CheckRights();
         await Reconcile();
     }
 

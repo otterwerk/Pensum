@@ -16,19 +16,20 @@ public sealed class AzureException(AzureProblem problem, string detail) : Except
 /// <summary>A saved query or a folder of them.</summary>
 public sealed record QueryNode(string Id, string Name, bool Folder, bool Public, DateTimeOffset Changed, List<QueryNode> Inside);
 
-/// <summary>What Pensum asks Azure DevOps. Only <see cref="Change"/> and <see cref="Create"/> change something there.</summary>
+/// <summary>What Pensum asks Azure DevOps. Only <see cref="Change"/>, <see cref="Create"/> and <see cref="Decide"/> change something there.</summary>
 public sealed class AzureClient
 {
     private readonly HttpClient _http;
-    private readonly string _root;
+    private readonly string _root, _identities;
     private readonly AuthenticationHeaderValue _key;
 
-    /// <summary>The token is only ever sent to dev.azure.com.</summary>
+    /// <summary>The token is only ever sent to dev.azure.com, and to vssps.dev.azure.com to ask for your groups.</summary>
     public AzureClient(HttpClient http, string organization, string token)
     {
         if (AzureLinks.Organization(organization) != organization)
             throw new ArgumentException("Not the name of an organization", nameof(organization));
         (_http, _root) = (http, $"https://dev.azure.com/{organization}/");
+        _identities = $"https://vssps.dev.azure.com/{organization}/_apis/identities?api-version=7.1";
         _key = new("Basic", Convert.ToBase64String(Encoding.ASCII.GetBytes(":" + token.Trim())));
     }
 
@@ -37,11 +38,11 @@ public sealed class AzureClient
 
     private async Task<JsonNode> Ask(string path, JsonNode? body = null, HttpMethod? method = null)
     {
-        using var request = new HttpRequestMessage(method ?? (body is null ? HttpMethod.Get : HttpMethod.Post), _root + path);
+        using var request = new HttpRequestMessage(method ?? (body is null ? HttpMethod.Get : HttpMethod.Post), path.StartsWith("https://", StringComparison.Ordinal) ? path : _root + path);
         request.Headers.Authorization = _key;
         request.Headers.Accept.Add(new("application/json"));
         if (body is not null)
-            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, body is JsonArray ? "application/json-patch+json" : "application/json");
+            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, body is JsonArray && !path.Contains("/approvals") ? "application/json-patch+json" : "application/json");
         try
         {
             using var response = await _http.SendAsync(request).ConfigureAwait(false);
@@ -173,12 +174,35 @@ public sealed class AzureClient
 
     public async Task<List<string>> Projects() => [.. Many((await Ask("_apis/projects?$top=200&api-version=7.1"))["value"]).Select(p => Text(p["name"]))];
 
-    /// <summary>Open pull requests that wait for your vote.</summary>
-    public async Task<List<(int Number, string Title, string Project, string Repository, string Description)>> Reviews(string project, string me)
+    /// <summary>All open pull requests of a project.</summary>
+    public async Task<List<JsonNode>> PullRequests(string project, int top = 1000) =>
+        [.. Many((await Ask($"{Part(project)}/_apis/git/pullrequests?searchCriteria.status=active&$top={top}&api-version=7.1"))["value"])];
+
+    /// <summary>The runs that were started for you, the latest first.</summary>
+    public async Task<List<JsonNode>> Builds(string project, string me, int top) =>
+        [.. Many((await Ask($"{Part(project)}/_apis/build/builds?requestedFor={me}&queryOrder=queueTimeDescending&$top={top}&api-version=7.1"))["value"])];
+
+    public async Task<List<JsonNode>> Approvals(string project) =>
+        [.. Many((await Ask($"{Part(project)}/_apis/pipelines/approvals?state=pending&$expand=steps&api-version=7.1"))["value"])];
+
+    public Task Decide(string project, string approval, bool approve, string comment) =>
+        Ask($"{Part(project)}/_apis/pipelines/approvals?api-version=7.1",
+            new JsonArray(new JsonObject { ["approvalId"] = approval, ["status"] = approve ? "approved" : "rejected", ["comment"] = comment }), HttpMethod.Patch);
+
+    public async Task<List<JsonNode>> Threads(string project, string repository, int request) =>
+        [.. Many((await Ask($"{Part(project)}/_apis/git/repositories/{Part(repository)}/pullRequests/{request}/threads?api-version=7.1"))["value"])];
+
+    public async Task<List<string>> MyTeams() => [.. Many((await Ask("_apis/teams?$mine=true&$top=200&api-version=7.1-preview.3"))["value"]).Select(t => Text(t["id"]))];
+
+    /// <summary>The ids of the groups you are in, also through other groups.</summary>
+    public async Task<List<string>> Groups(string me)
     {
-        var answer = await Ask($"{Part(project)}/_apis/git/pullrequests?searchCriteria.reviewerId={me}&searchCriteria.status=active&api-version=7.1");
-        return [.. Many(answer["value"])
-            .Where(p => p["isDraft"]?.ToString() != "true" && Many(p["reviewers"]).Any(r => Text(r["id"]) == me && Text(r["vote"]) == "0"))
-            .Select(p => ((int)p["pullRequestId"]!, Text(p["title"]), project, Text(p["repository"]?["name"]), Text(p["description"])))];
+        var mine = await Ask($"{_identities}&identityIds={me}&queryMembership=expandedUp");
+        var groups = Many(mine["value"]).SelectMany(i => Many(i["memberOf"]))
+            .Select(d => d is JsonObject o ? $"{Text(o["identityType"])};{Text(o["identifier"])}" : Text(d)).ToList();
+        List<string> ids = [];
+        foreach (var some in groups.Chunk(20))
+            ids.AddRange(Many((await Ask($"{_identities}&descriptors={string.Join(",", some.Select(Part))}"))["value"]).Select(i => Text(i["id"])));
+        return ids;
     }
 }

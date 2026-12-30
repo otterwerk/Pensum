@@ -235,6 +235,30 @@ public sealed partial class Planner(Plan plan, TimeProvider clock)
             item.StoppedAt = null;
     }
 
+    /// <summary>The item made of something that needed you, if it is in your plan.</summary>
+    public Item? Taken(string signal) => Plan.Items.FirstOrDefault(i => i.Signal == signal);
+
+    /// <summary>Puts something that needs you into your day.</summary>
+    public void Take(Signal signal)
+    {
+        if (Taken(signal.Key) is not null)
+            return;
+        Forget();
+        Plan.Items.Add(new()
+        {
+            Id = Plan.Items.Count == 0 ? 1 : Plan.Items.Max(i => i.Id) + 1, Kind = Kind.Other, Signal = signal.Key, Title = signal.Title,
+            Description = signal.About, Project = signal.Project, Link = signal.Link, Place = Place.Today,
+        });
+        Change();
+    }
+
+    public void PutBack(string signal)
+    {
+        Forget();
+        if (Plan.Items.RemoveAll(i => i.Signal == signal) > 0)
+            Change();
+    }
+
     /// <summary>Puts an item at the end of that place.</summary>
     public void Move(Item item, Place place)
     {

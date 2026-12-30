@@ -551,6 +551,45 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task An_approval_pops_up_and_you_decide_after_a_second_look() => Session.Dispatch(async () =>
+    {
+        var at = new DateTime(2026, 12, 30, 9, 0, 0);
+        var clock = new FixedClock(at);
+        var planner = new Planner(Samples.Plan(DateOnly.FromDateTime(at), Language.English), clock) { Plan = { Welcomed = true } };
+        var azure = new FakeAzure();
+        azure.Builds.Add(FakeAzure.Build(1, "failed", clock.GetUtcNow().AddHours(-1)));
+        azure.Approvals.Add(FakeAzure.Approval("a1", FakeAzure.Me, "Robin"));
+        azure.Requests.Add(FakeAzure.Request(50, "Faster search", FakeAzure.Me, ("sam", -5, false)));
+        var connection = new Connection(planner, new MemoryTokens(), new(azure), clock);
+        Assert.Null(await connection.Connect("contoso", "good", null));
+        var window = new MainWindow(planner, connection);
+        window.Show();
+        Assert.Contains("Needs you", Words(window));
+        Assert.Contains("Waiting for approval", Words(window));
+        Shot(window, "approval");
+        Click(window, "Later");
+        Assert.DoesNotContain("Waiting for approval", Words(window));
+        Shot(window, "needs");
+        Click(window, "Reviewapproval/a1");
+        Click(window, "Approve");
+        Assert.Empty(azure.Decided);
+        Shot(window, "approval-sure");
+        Click(window, "Decide");
+        await Until(() => azure.Decided.Count == 1);
+        await Until(() => connection.Needs.All(n => n.Kind != SignalKind.Approval));
+        Click(window, "Takebuild/1");
+        Assert.Contains("In your day", Words(window));
+        azure.Lacks.Add("_apis/build/");
+        window.Go(Tab.Settings);
+        Click(window, "CheckRights");
+        await Until(() => Words(window).Contains("✕ Missing"));
+        Shot(window, "token");
+        window.Go(Tab.Backlog);
+        Shot(window, "needs-missing");
+        window.Close();
+    }, CancellationToken.None);
+
+    [Fact]
     public Task You_connect_and_add_a_query_in_the_settings() => Session.Dispatch(async () =>
     {
         var at = new DateTime(2026, 12, 30, 9, 0, 0);

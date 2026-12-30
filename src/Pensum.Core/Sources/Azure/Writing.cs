@@ -107,9 +107,8 @@ public sealed partial class Connection
 
     private static string Reason(AzureException e) => e.Problem switch
     {
-        AzureProblem.NotAllowed => "403",
-        AzureProblem.Offline => "offline",
-        AzureProblem.Token => "401",
+        AzureProblem.NotAllowed or AzureProblem.Token => Texts.T("Your token or account isn't allowed to change it. Changes need Work Items: Read & write.", "Dein Token oder Konto darf das nicht ändern. Änderungen brauchen Work Items: Read & write."),
+        AzureProblem.Offline => Texts.T("Azure DevOps can't be reached.", "Azure DevOps ist nicht erreichbar."),
         _ => e.Message,
     };
 

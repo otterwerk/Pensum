@@ -13,6 +13,9 @@ public sealed class Found
     public List<string> Lists { get; } = [];
     /// <summary>Lists that could not be read, with why. Their items stay as they were.</summary>
     public Dictionary<string, AzureProblem> Failed { get; } = [];
+    public List<string> Projects { get; set; } = [];
+    /// <summary>All open pull requests.</summary>
+    public List<JsonNode> Requests { get; } = [];
 }
 
 public static partial class Sync
@@ -20,7 +23,7 @@ public static partial class Sync
     public static readonly string[] Finished = ["Closed", "Done", "Removed"];
 
     /// <summary>Asks for everything. <paramref name="planned"/> are items of your plan that are asked for even when no list has them.</summary>
-    public static async Task<Found> Read(AzureClient azure, AzureSettings settings, IReadOnlyCollection<Release> releases, IReadOnlyCollection<int> planned)
+    public static async Task<Found> Read(AzureClient azure, AzureSettings settings, IReadOnlyCollection<Release> releases, IReadOnlyCollection<int> planned, IReadOnlySet<string> groups)
     {
         var found = new Found { NumberFields = await azure.NumberFields() };
         Dictionary<int, List<string>> lists = [];
@@ -38,6 +41,12 @@ public static partial class Sync
             {
                 found.Failed[list] = e.Problem;
             }
+            // A missing right can look like a token that doesn't work. It works, if Azure still says who you are.
+            catch (AzureException e) when (e.Problem == AzureProblem.Token)
+            {
+                await azure.Me();
+                found.Failed[list] = AzureProblem.NotAllowed;
+            }
         }
         foreach (var query in settings.Queries.Concat(releases.Select(r => new QueryList { Id = r.Id, Project = r.Project, Name = r.Name })))
             await Try(query.Id, async () => In(await azure.Run(query), query.Id));
@@ -52,16 +61,36 @@ public static partial class Sync
 
         await Try(Lists.Reviews, async () =>
         {
-            foreach (var project in await azure.Projects())
-                foreach (var (number, title, _, repository, description) in await azure.Reviews(project, settings.Me))
+            found.Projects = await azure.Projects();
+            foreach (var project in found.Projects)
+                foreach (var request in await azure.PullRequests(project))
+                {
+                    found.Requests.Add(request);
+                    if (!WaitsForYou(request, settings.Me, groups))
+                        continue;
+                    var number = (int)request["pullRequestId"]!;
+                    var repository = request["repository"]?["name"]?.ToString() ?? "";
                     found.Items[(true, number)] = new()
                     {
-                        Kind = Kind.Review, Number = number, Title = title, Project = project, InLists = [Lists.Reviews], State = "Active",
-                        Description = description, Fields = new() { ["Repository"] = repository },
+                        Kind = Kind.Review, Number = number, Title = request["title"]?.ToString() ?? "", Project = project, InLists = [Lists.Reviews], State = "Active",
+                        Description = request["description"]?.ToString() ?? "", Fields = new() { ["Repository"] = repository },
                         Link = $"https://dev.azure.com/{settings.Organization}/{Uri.EscapeDataString(project)}/_git/{Uri.EscapeDataString(repository)}/pullrequest/{number}",
                     };
+                }
         });
         return found;
+    }
+
+    /// <summary>Whether a pull request waits for your vote, or for one of your groups that nobody has voted for.</summary>
+    private static bool WaitsForYou(JsonNode request, string me, IReadOnlySet<string> groups)
+    {
+        if (request["isDraft"]?.ToString() == "true")
+            return false;
+        var reviewers = (request["reviewers"] as JsonArray)?.OfType<JsonNode>().ToList() ?? [];
+        if (reviewers.FirstOrDefault(r => r["id"]?.ToString() == me) is { } own)
+            return own["vote"]?.ToString() == "0";
+        return request["createdBy"]?["id"]?.ToString() != me
+            && reviewers.Any(r => groups.Contains(r["id"]?.ToString() ?? "") && r["vote"]?.ToString() == "0");
     }
 
     public static Item Read(JsonNode node, AzureSettings settings)

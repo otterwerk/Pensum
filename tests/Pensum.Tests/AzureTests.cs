@@ -112,7 +112,8 @@ public sealed class AzureTests
         Assert.True(Number(3).Mine);
         Assert.Equal(1.5, Number(3).BoardHours);
         Assert.Equal("Faster checkout", _planner.Backlog(Lists.Reviews).Single().Title);
-        Assert.All(_azure.Asked, r => Assert.Equal("dev.azure.com", r.RequestUri!.Host));
+        // Your groups are asked for at the second address, everything else at the first.
+        Assert.All(_azure.Asked, r => Assert.Equal(r.RequestUri!.AbsolutePath.EndsWith("/identities") ? "vssps.dev.azure.com" : "dev.azure.com", r.RequestUri.Host));
         // Nothing is changed in Azure while you haven't allowed it: apart from asking for items and searching, everything is a plain look.
         Assert.All(_azure.Asked.Where(r => r.Method != HttpMethod.Get), r => Assert.Matches("/_apis/wit/(workitemsbatch|wiql)$", r.RequestUri!.AbsolutePath));
     }

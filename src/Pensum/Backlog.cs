@@ -74,6 +74,8 @@ internal sealed partial class MainWindow
 
         Rows(rows);
         var main = Column(14, heading);
+        if (NeedsCard() is { } needs)
+            main.Children.Add(needs);
         if (tabs)
             main.Children.Add(TabRow(shown));
         main.Children.Add(rows);

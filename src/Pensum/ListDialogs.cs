@@ -191,7 +191,7 @@ internal sealed partial class MainWindow
         }
         if (_queriesProblem is { } problem)
         {
-            Say(MainWindow.Say(problem));
+            Say(this.Say(problem));
             return;
         }
         var text = _filter.Contains("://") ? "" : _filter.Trim();
