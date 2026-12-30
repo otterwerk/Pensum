@@ -11,8 +11,12 @@ public interface ITokenStore
 }
 
 /// <summary>Connects the plan with Azure DevOps and reads from it. Call it from one thread only.</summary>
-public sealed partial class Connection
+public sealed partial class Connection : ISource
 {
+    public SourceKind Source => SourceKind.AzureDevOps;
+    public bool Connected => Settings is not null;
+
+
     private readonly Planner planner;
     private readonly ITokenStore tokens;
     private readonly HttpClient http;

@@ -152,7 +152,7 @@ internal sealed partial class MainWindow : Window
             _page.Children.Add(ask);
         if (_open is not null && _planner.Find(_open.Id) is not null)
             _page.Children.Add(Details(_open));
-        if (_dialog != Dialog.None && _tab == Tab.Backlog)
+        if (_dialog != Dialog.None && _tab is Tab.Backlog or Tab.Settings)
             _page.Children.Add(ListDialog());
         foreach (var scroll in Scrolls(_page))
             if (offsets.FirstOrDefault(o => o.Name == scroll.Name) is { Name: not null } old)

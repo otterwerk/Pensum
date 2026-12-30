@@ -24,7 +24,7 @@ internal sealed partial class MainWindow
             "Ich helfe dir, deine Arbeit an einem Ort zu behalten und nicht mehr zu nehmen, als in deinen Tag passt. Verbinde Azure DevOps für deine eigenen Einträge, oder schau dich erst mit erfundenen um."));
         title.TextAlignment = about.TextAlignment = TextAlignment.Center;
         var buttons = Row(10,
-            Button("WelcomeConnect", T("Connect Azure DevOps", "Azure DevOps verbinden"), () => Done(Tab.Settings), main: true),
+            Button("WelcomeConnect", T("Connect Azure DevOps", "Azure DevOps verbinden"), () => { _azureOpen = true; Done(Tab.Settings); }, main: true),
             Button("WelcomeLook", T("Look around first", "Erst umschauen"), () => Done(Tab.Day)));
         buttons.HorizontalAlignment = HorizontalAlignment.Center;
         var card = Card(Column(14, otter, title, about, buttons), radius: 16);

@@ -13,7 +13,7 @@ Pensum works with Azure DevOps in the cloud (dev.azure.com). It changes nothing 
 
 ## Connect
 
-In Pensum's settings, enter your organization and paste the token. You can also enter the date the token expires, and
+In Pensum's settings, under **Sources**, press **Connect** on the Azure DevOps card, enter your organization and paste the token. You can also enter the date the token expires, and
 Pensum tells you a week before.
 
 The token is kept in the password store of your computer (the Credential Manager on Windows, the keyring on Linux), never in a file. It is only sent to dev.azure.com.
@@ -21,7 +21,7 @@ The token is kept in the password store of your computer (the Credential Manager
 ## Your lists
 
 "My assigned items" and "Reviews for me" are there from the start. For another list, choose **Add a list** in the backlog
-and pick a query from the tree, or open the query in Azure DevOps, copy the address from your browser and paste it there.
+(the Azure DevOps card in the settings has the same button) and pick a query from the tree, or open the query in Azure DevOps, copy the address from your browser and paste it there.
 Shared queries and your own both work. A query that speaks
 of the current iteration may need a team, which Pensum can't take from the address yet.
 
@@ -29,7 +29,7 @@ Pensum reads again when it starts and every five minutes.
 
 ## Changes in Azure
 
-Switch **Changes in Azure** to *Allowed* in the settings. It is off until you do. Try it on a test project first.
+Press **Manage** on the Azure DevOps card and switch **Changes in Azure** to *Allowed*. It is off until you do. Try it on a test project first.
 
 | When | What happens in Azure |
 |---|---|
@@ -44,6 +44,6 @@ a change, Pensum shows what Azure said and leaves the item as it was.
 ## Hours
 
 Pensum takes an item's hours from *Remaining Work*, or else *Original Estimate*. If a board keeps them in another field,
-choose it for that project in the settings.
+choose it for that project on the Azure DevOps card.
 
 ![Connected: your lists and where each board keeps its hours](images/connected-light.png)

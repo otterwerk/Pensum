@@ -104,7 +104,7 @@ internal sealed partial class MainWindow
         if (_connection is null || _planner.Plan.Azure is null)
         {
             card.MaxWidth = 520;
-            var go = Button("DialogConnect", T("Open the settings", "Zu den Einstellungen"), () => { _dialog = Dialog.None; Go(Tab.Settings); }, main: true);
+            var go = Button("DialogConnect", T("Open the settings", "Zu den Einstellungen"), () => { _dialog = Dialog.None; _azureOpen = true; Go(Tab.Settings); }, main: true);
             go.HorizontalAlignment = HorizontalAlignment.Left;
             content.Children.Add(Column(12, Label(T("Lists come from your queries in Azure DevOps. Connect it first.", "Listen kommen aus deinen Abfragen in Azure DevOps. Verbinde es zuerst.")), go));
             return;

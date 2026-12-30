@@ -559,14 +559,19 @@ public sealed class WindowTests
         var window = new MainWindow(planner, new Connection(planner, new MemoryTokens(), new(new FakeAzure()), clock));
         window.Show();
         window.Go(Tab.Settings);
+        Assert.Contains("Later", Words(window));
+        Shot(window, "sources");
+        Click(window, "ManageAzure");
         Shot(window, "connect");
         Find<TextBox>(window, "Organization").Text = "contoso";
         Find<TextBox>(window, "Token").Text = "good";
         Click(window, "Connect");
         await Until(() => planner.Plan.Azure is not null && planner.Plan.Items.Any(i => i.Number == 3));
-        await Until(() => window.GetVisualDescendants().OfType<TextBox>().Any(t => t.Name == "Query"));
-        Find<TextBox>(window, "Query").Text = FakeAzure.Address;
-        Click(window, "AddQuery");
+        await Until(() => window.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "SettingsAddList"));
+        Click(window, "SettingsAddList");
+        await Until(() => window.GetVisualDescendants().OfType<Button>().Any(b => b.Name == "Foldermine"));
+        Find<TextBox>(window, "QueryFilter").Text = FakeAzure.Address;
+        Click(window, "DialogAdd");
         await Until(() => planner.Plan.Items.Any(i => i.Number == 1));
         Shot(window, "connected");
         window.Go(Tab.Backlog);
@@ -607,7 +612,7 @@ public sealed class WindowTests
     public Task German_leaves_nothing_in_English() => On((w, p) =>
     {
         // The same in both languages
-        string[] same = ["Pensum", "Backlog", "Name", "Optional", "Bug", "Review", "Reviews", "OK", "Pull Requests", "English", "Deutsch", "Azure DevOps", "https://dev.azure.com/…"];
+        string[] same = ["Pensum", "Backlog", "Name", "Optional", "Bug", "Review", "Reviews", "OK", "Pull Requests", "English", "Deutsch", "Azure DevOps", "https://dev.azure.com/…", "GitHub", "Az", "Gh", "✎"];
         List<string> english = [], german = [];
         foreach (var (language, words) in new[] { (Language.English, english), (Language.German, german) })
         {

@@ -81,7 +81,7 @@ internal sealed partial class MainWindow
         one.IsCheckedChanged += (_, _) => { plan.Tabs = one.IsChecked == true; _planner.Save(); };
 
         var column = Column(0,
-            AzureSection(),
+            SourcesSection(),
             Heading("Backlog", 20),
             Line(T("Show lists as tabs", "Listen als Tabs zeigen"), T("One list at a time, instead of all of them on one page", "Eine Liste nach der anderen, statt alle auf einer Seite"), one),
             Heading(T("Look and language", "Aussehen und Sprache"), 20),

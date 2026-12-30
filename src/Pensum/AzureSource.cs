@@ -11,8 +11,8 @@ namespace Pensum;
 internal sealed partial class MainWindow
 {
     // What you typed survives the page being drawn again.
-    private string _organization = "", _token = "", _query = "", _release = "";
-    private DateTime? _due;
+    private string _organization = "", _token = "";
+    private bool? _azureOpen;
     private DateTime? _expires;
     private AzureProblem? _formProblem;
     private bool _working;
@@ -61,13 +61,13 @@ internal sealed partial class MainWindow
             : null;
         if (text is null || _tab == Tab.Settings)
             return null;
-        var line = Row(10, Label(text, 14), Button("Notice", T("Open the settings", "Zu den Einstellungen"), () => Go(Tab.Settings)));
+        var line = Row(10, Label(text, 14), Button("Notice", T("Open the settings", "Zu den Einstellungen"), () => { _azureOpen = true; Go(Tab.Settings); }));
         return new Border { Padding = new(24, 6), Child = line }.Paint(Border.BackgroundProperty, "Stopped");
     }
 
-    private Control AzureSection()
+    private Control AzureCard()
     {
-        var column = Column(10, Heading("Azure DevOps", 20));
+        var column = Column(10);
         TextBlock Dim(string text) => Label(text, 14, color: "Dim");
         TextBox Field(string name, string label, string value, Action<string> set, string placeholder = "")
         {
@@ -104,17 +104,7 @@ internal sealed partial class MainWindow
         }
         else
         {
-            var read = _connection?.ReadAt is { } at ? T($"last read at {at:HH:mm}", $"zuletzt gelesen um {at:HH:mm}") : T("not read yet", "noch nicht gelesen");
-            column.Children.Add(Label(T($"{azure.Organization}, signed in as {azure.MyName}, {read}", $"{azure.Organization}, angemeldet als {azure.MyName}, {read}")));
-            if (_connection?.Problem is { } problem)
-                column.Children.Add(Label(Say(problem), color: "Over"));
-            var refresh = Button("Refresh", _working || _connection?.Busy == true ? T("Reading…", "Lese…") : T("Read again", "Neu lesen"), () => Run(() => _connection!.Refresh()));
-            column.Children.Add(Row(8, refresh, Button("Disconnect", T("Disconnect", "Trennen"), () => { _connection?.Disconnect(); _formProblem = null; _comments.Clear(); Draw(); })));
-            if (_connection?.Problem == AzureProblem.Token)
-                column.Children.Add(Dim(T("To use a new token, disconnect and connect again. Your week is then built anew.", "Für ein neues Token trennen und neu verbinden. Deine Woche wird dann neu aufgebaut.")));
-
-            column.Children.Add(Sub(T("Your lists", "Deine Listen")));
-            column.Children.Add(Dim(T("Open a query in Azure DevOps and paste its address here. It becomes a list in your backlog.", "Öffne eine Abfrage in Azure DevOps und füge ihre Adresse hier ein. Sie wird eine Liste in deinem Backlog.")));
+            column.Children.Add(Sub(T("Lists from here", "Listen von hier")));
             foreach (var query in azure.Queries)
             {
                 var name = Label($"{query.Name}  ·  {query.Project}");
@@ -126,33 +116,10 @@ internal sealed partial class MainWindow
                 if (_connection?.Failed.ContainsKey(query.Id) == true)
                     column.Children.Add(Label(T("This query could not be read.", "Diese Abfrage konnte nicht gelesen werden."), 13, color: "Over"));
             }
-            void Add() => Run(async () =>
-            {
-                _formProblem = await _connection!.AddQuery(_query);
-                if (_formProblem is null)
-                    _query = "";
-            });
-            var box = Field("Query", T("Address of a query", "Adresse einer Abfrage"), _query, v => _query = v, "https://dev.azure.com/…/_queries/query/…");
-            box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Add(); };
-            column.Children.Add(Row(8, box, Button("AddQuery", T("Add list", "Liste hinzufügen"), Add)));
-            column.Children.Add(Sub(T("Releases", "Releases")));
-            column.Children.Add(Dim(T("A release is a shared query with a date only you see. Releases stay on top of the backlog, and Pensum says whether the work still fits.",
-                "Ein Release ist eine geteilte Abfrage mit einem Datum, das nur du siehst. Releases stehen oben im Backlog, und Pensum sagt, ob die Arbeit noch passt.")));
             column.Children.Add(Releases());
-            void AddRelease() => Run(async () =>
-            {
-                if (_due is not { } due)
-                    return;
-                _formProblem = await _connection!.AddRelease(_release, DateOnly.FromDateTime(due));
-                if (_formProblem is null)
-                    (_release, _due) = ("", null);
-            });
-            var address = Field("Release", T("Address of a release query", "Adresse einer Release-Abfrage"), _release, v => _release = v, "https://dev.azure.com/…/_queries/query/…");
-            var date = new CalendarDatePicker { Name = "Due", SelectedDate = _due, PlaceholderText = T("Date", "Datum"), Width = 160 }.Say(T("Due date", "Fällig am"));
-            date.SelectedDateChanged += (_, _) => _due = date.SelectedDate;
-            var add = Button("AddRelease", T("Add release", "Release hinzufügen"), AddRelease);
-            column.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { address, date, add } });
-            column.Children.Add(Dim(T("Both the address and the date are needed.", "Adresse und Datum werden beide gebraucht.")));
+            var add = Button("SettingsAddList", T("+ Add a list", "+ Liste hinzufügen"), () => OpenDialog(Dialog.Add));
+            add.HorizontalAlignment = HorizontalAlignment.Left;
+            column.Children.Add(add);
             if (_connection?.Failed.ContainsKey(Lists.Reviews) == true)
                 column.Children.Add(Dim(T("Reviews could not be read. The token needs Read for Code.", "Reviews konnten nicht gelesen werden. Das Token braucht Lesen für Code.")));
 
@@ -178,8 +145,29 @@ internal sealed partial class MainWindow
         }
         if (_formProblem is { } wrong)
             column.Children.Add(Label(Say(wrong), color: "Over"));
-        column.Margin = new(0, 0, 0, 30);
-        return column;
+
+        var connected = _planner.Plan.Azure;
+        // Unfolded once you are connected, or when you came here to connect.
+        var open = _azureOpen ?? connected is not null;
+        var fold = Button("ManageAzure", connected is null ? open ? T("Close", "Schließen") : T("Connect", "Verbinden") : open ? T("Less", "Weniger") : T("Manage", "Verwalten"),
+            () => { _azureOpen = !open; Draw(); }, main: connected is null && !open);
+        var actions = Row(8);
+        var about = T("User stories, bugs, reviews and your queries", "User Stories, Bugs, Reviews und deine Abfragen");
+        if (connected is not null)
+        {
+            var read = _connection?.ReadAt is { } at ? T($"last read at {at:HH:mm}", $"zuletzt gelesen um {at:HH:mm}") : T("not read yet", "noch nicht gelesen");
+            about = T($"{connected.Organization}, signed in as {connected.MyName}, {read}", $"{connected.Organization}, angemeldet als {connected.MyName}, {read}");
+            actions.Children.Add(Button("Refresh", _working || _connection?.Busy == true ? T("Reading…", "Lese…") : T("Read again", "Neu lesen"), () => Run(() => _connection!.Refresh())));
+            if (_connection?.Problem is { } problem)
+                about += "\n" + Say(problem);
+            var disconnect = Plain("Disconnect", T("Disconnect", "Trennen"), () => { _connection?.Disconnect(); (_formProblem, _azureOpen) = (null, null); _comments.Clear(); Draw(); });
+            disconnect.HorizontalAlignment = HorizontalAlignment.Left;
+            if (_connection?.Problem == AzureProblem.Token)
+                column.Children.Add(Dim(T("To use a new token, disconnect and connect again. Your week is then built anew.", "Für ein neues Token trennen und neu verbinden. Deine Woche wird dann neu aufgebaut.")));
+            column.Children.Add(disconnect);
+        }
+        actions.Children.Add(fold);
+        return SourceCard(SourceKind.AzureDevOps.Mark, SourceKind.AzureDevOps.Name, about, actions, open ? column : null);
     }
 
     /// <summary>The parts of the details that come from Azure.</summary>
