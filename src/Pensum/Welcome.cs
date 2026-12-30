@@ -29,6 +29,6 @@ internal sealed partial class MainWindow
         buttons.HorizontalAlignment = HorizontalAlignment.Center;
         var card = Card(Column(14, otter, title, about, buttons), radius: 16);
         (card.MaxWidth, card.Padding, card.HorizontalAlignment, card.VerticalAlignment) = (520, new(32, 26), HorizontalAlignment.Center, VerticalAlignment.Center);
-        return new Border { Child = card }.Paint(Border.BackgroundProperty, "Soft");
+        return Valley.Behind(card);
     }
 }

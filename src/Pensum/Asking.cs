@@ -63,7 +63,7 @@ internal sealed partial class MainWindow
 
         var card = Card(Scroll("Asked", column), radius: 18);
         (card.Name, card.MaxWidth, card.Padding, card.Margin, card.VerticalAlignment) = ("Ask", 680, new(26, 22), new(24), VerticalAlignment.Center);
-        return new Border { Background = Paint("#8814111F"), Child = card };
+        return Valley.Behind(card);
     }
 
     private Control DayProposal()

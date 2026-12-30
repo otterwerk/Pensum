@@ -372,6 +372,21 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task A_finished_day_shows_the_valley_and_what_you_did_on_request() => On((w, p) =>
+    {
+        foreach (var item in p.Day.ToList())
+            p.Move(item, Place.Week);
+        var one = p.Plan.Items.First(i => i.Place == Place.Week && !i.Done);
+        p.Move(one, Place.Today);
+        p.SetDone(one, true);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains("That's today.", Words(w));
+        Shot(w, "day-done");
+        Click(w, "ShowDone");
+        Assert.Contains("Done today", Words(w));
+    });
+
+    [Fact]
     public Task Lists_fold_and_get_a_colour_a_sign_a_name_and_a_place() => On((w, p) =>
     {
         w.Go(Tab.Backlog);

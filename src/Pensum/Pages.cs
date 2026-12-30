@@ -13,9 +13,10 @@ namespace Pensum;
 internal sealed partial class MainWindow
 {
     /// <summary>The wide part of a page, which scrolls, and the side column for the hours.</summary>
-    private static Control Split(Control main, Control? rail)
+    private static Control Split(Control main, Control? rail, bool scrolls = true)
     {
-        main.Margin = new(22, 18);
+        if (scrolls)
+            main.Margin = new(22, 18);
         var page = new DockPanel();
         if (rail is not null)
         {
@@ -25,7 +26,7 @@ internal sealed partial class MainWindow
             DockPanel.SetDock(side, Dock.Right);
             page.Children.Add(side);
         }
-        page.Children.Add(Scroll("Page", main));
+        page.Children.Add(scrolls ? Scroll("Page", main) : main);
         return page;
     }
 
@@ -74,14 +75,16 @@ internal sealed partial class MainWindow
     }
 
     /// <summary>The day's or the week's name with its date, and Calmilla.</summary>
-    private Control DayHeading(string pose, string line)
+    private Control DayHeading(string pose, string line, Thickness around)
     {
         var date = Label($"{DayOfYear(_planner.Today)} · {WeekNumber(_planner.Today)}", 13, color: "Dim");
         date.Margin = new(0, 7, 0, 0);
         var name = Row(10, Heading(DayName(_planner.Today), 24), date);
         name.VerticalAlignment = VerticalAlignment.Center;
-        var row = new DockPanel();
-        var otter = new Image { Name = "Calmilla", Tag = pose, Source = Otters.Calmilla(pose), Width = 84, Height = 84, Margin = new(12, 0, 0, 0) }.Say(T("Calmilla the otter", "Calmilla, der Otter"));
+        name.VerticalAlignment = VerticalAlignment.Top;
+        name.Margin = new(0, 14, 0, 0);
+        var row = new DockPanel { Height = 132, Margin = around };
+        var otter = new Image { Name = "Calmilla", Tag = pose, Source = Otters.Calmilla(pose), Width = 116, Height = 116, Margin = new(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Bottom }.Say(T("Calmilla the otter", "Calmilla, der Otter"));
         DockPanel.SetDock(otter, Dock.Right);
         row.Children.Add(otter);
         if (Focused && _deck?.Visiting == true)
@@ -93,19 +96,21 @@ internal sealed partial class MainWindow
         if (_planner.Plan.CalmillaTalks)
         {
             var bubble = Card(Label(line, 14), radius: 14);
-            (bubble.Name, bubble.Padding, bubble.MaxWidth, bubble.VerticalAlignment, bubble.Margin) = ("Says", new(14, 9), 380, VerticalAlignment.Center, new(16, 0, 0, 0));
+            (bubble.Name, bubble.Padding, bubble.MaxWidth, bubble.VerticalAlignment, bubble.Margin) = ("Says", new(14, 9), 380, VerticalAlignment.Top, new(16, 12, 0, 0));
             DockPanel.SetDock(bubble, Dock.Right);
             row.Children.Add(bubble);
         }
         row.Children.Add(name);
-        return row;
+        // The valley stays behind the date and her.
+        var land = Valley.Band();
+        (land.Height, land.VerticalAlignment) = (100, VerticalAlignment.Bottom);
+        return new Panel { Name = "Header", Children = { Valley.Sky(fadesBelow: true), land, row } };
     }
 
     /// <summary>Focus mode: the item and Calmilla, over the whole window. No lists, no numbers, nothing that asks for you.</summary>
     private Control FocusPage(Item item)
     {
-        var head = DayHeading("focus", Calmilla.Focus());
-        head.Margin = new(40, 12, 34, 0);
+        var head = DayHeading("focus", Calmilla.Focus(), new(40, 0, 34, 0));
         // The window stays still: only what is inside the item's card scrolls.
         var card = (Border)FocusCard(item);
         var inside = card.Child!;
@@ -133,7 +138,12 @@ internal sealed partial class MainWindow
             return FocusPage(only);
         var today = _planner.Today;
         var (pose, line) = Calmilla.Today(_planner);
-        var main = Column(14, DayHeading(pose, line));
+        if (!_showDone && _help == Help.None && _planner.Day.Any() && _planner.Day.All(i => i.Done))
+            return Split(Finished(), DayRail(), scrolls: false);
+        var head = DayHeading(pose, line, new(22, 0));
+        // Out to the edges of the page, past its margin.
+        head.Margin = new(-22, -18, -22, 0);
+        var main = Column(14, head);
 
         var top = Column(8);
         // When she doesn't ask about the day, what is left from before is still said.
@@ -175,6 +185,25 @@ internal sealed partial class MainWindow
         Zone(rest, i => _planner.Move(i, Place.Today));
         main.Children.Add(rest);
         return Split(main, DayRail());
+    }
+
+    /// <summary>Everything in the day is done: nothing but that, and her in the valley.</summary>
+    private Control Finished()
+    {
+        var count = _planner.Day.Count();
+        var title = Heading(T("That's today.", "Das war heute."), 24);
+        var about = Label(count == 1 ? T("One thing done, nothing left over. See you tomorrow.", "Eine Sache erledigt, nichts bleibt liegen. Bis morgen.")
+            : T($"{count} things done, nothing left over. See you tomorrow.", $"{count} Dinge erledigt, nichts bleibt liegen. Bis morgen."), 14, color: "Dim");
+        title.TextAlignment = about.TextAlignment = TextAlignment.Center;
+        var mine = Plain("ShowDone", T("What I did", "Was ich geschafft habe"), () => { _showDone = true; Draw(); });
+        mine.HorizontalAlignment = HorizontalAlignment.Center;
+        var words = Column(6, title, about, mine);
+        (words.VerticalAlignment, words.Margin) = (VerticalAlignment.Top, new(24, 90, 24, 0));
+        var otter = new Image { Name = "Calmilla", Tag = "glad", Source = Otters.Calmilla("glad"), Width = 190, Height = 190, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(0, 0, 0, 34) }
+            .Say(T("Calmilla the otter", "Calmilla, der Otter"));
+        var page = Valley.Behind(new Panel { Children = { words, otter } });
+        Zone(page, i => _planner.Move(i, Place.Today));
+        return page;
     }
 
     private Control DayRail()

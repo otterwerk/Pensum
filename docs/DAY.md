@@ -5,6 +5,12 @@
 - **Do now** brings another item of the day to the front.
 - A **thought** is a quick note from the field in the top bar. Enter keeps it. It isn't a work item and stays on your computer.
 
+## A calm view
+
+The valley of chamomile sits behind the date and Calmilla. It also fills the page in the quiet moments: the first start,
+her morning and new-week questions, and a finished day. There the flowers move a little. When everything in your day is
+done, the page says so, and **What I did** shows the list.
+
 ## Hours
 
 An item has the hours from its board, or a guess for its type: 3 for a user story, 2 for a bug or a task, 1 for a test case,

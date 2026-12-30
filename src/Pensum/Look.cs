@@ -33,6 +33,14 @@ internal static class Look
         ["Stopped"] = ("#FFF3DD", "#3B3327"),
         ["Mist"] = ("#E8E2F5", "#2F2947"),
         ["Over"] = ("#B4533C", "#FF9C86"),
+        // The valley behind the date and the calm moments.
+        ["ValleySky"] = ("#EFEAF8", "#241E3C"),
+        ["ValleyFar"] = ("#D5CBEC", "#3A3260"),
+        ["ValleyNear"] = ("#A9CBB4", "#2F4A45"),
+        ["ValleyGround"] = ("#8DB79C", "#243B37"),
+        ["ValleySun"] = ("#F5B94B", "#A192DC"),
+        ["Petal"] = ("#FFFFFF", "#EDEAF6"),
+        ["Stem"] = ("#5E8A70", "#4F7560"),
         // The colours you can give a list.
         ["ListRed"] = ("#D1495B", "#E8808E"),
         ["ListAmber"] = ("#B97A0C", "#EDB45A"),
