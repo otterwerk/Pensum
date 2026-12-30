@@ -22,6 +22,32 @@ internal sealed class FakeAzure : HttpMessageHandler
     public bool Offline { get; set; }
     public bool NoReviews { get; set; }
     public List<HttpRequestMessage> Asked { get; } = [];
+    /// <summary>What was sent to change an item.</summary>
+    public List<(int Number, JsonArray Patch)> Changes { get; } = [];
+    public string? Refuse { get; set; }
+    private readonly Dictionary<int, int> _revisions = [];
+
+    private JsonObject Whole(int n) => new() { ["id"] = n, ["rev"] = _revisions.GetValueOrDefault(n, 1), ["fields"] = Items[n].DeepClone() };
+
+    private Task<HttpResponseMessage> Change(int n, HttpRequestMessage request, CancellationToken cancel)
+    {
+        var patch = JsonNode.Parse(request.Content!.ReadAsStringAsync(cancel).Result)!.AsArray();
+        if (Refuse is not null)
+            return Answer(HttpStatusCode.BadRequest, new JsonObject { ["message"] = Refuse }.ToJsonString());
+        if ((int)patch[0]!["value"]! != _revisions.GetValueOrDefault(n, 1))
+            return Answer(HttpStatusCode.PreconditionFailed, "{}");
+        Changes.Add((n, patch));
+        foreach (var step in patch.Skip(1))
+        {
+            var (name, value) = (step!["path"]!.ToString()["/fields/".Length..], step["value"]!.ToString());
+            if (name == "System.AssignedTo")
+                Items[n][name] = value.Length == 0 ? null : Person(value == "robin@contoso.com" ? Me : value);
+            else if (name != "System.History")
+                Items[n][name] = value;
+        }
+        _revisions[n] = _revisions.GetValueOrDefault(n, 1) + 1;
+        return Answer(HttpStatusCode.OK, Whole(n).ToJsonString());
+    }
 
     public static JsonObject Item(string type, string title, string state, string? who, params (string Name, object Value)[] more)
     {
@@ -43,9 +69,14 @@ internal sealed class FakeAzure : HttpMessageHandler
         if (request.Headers.Authorization?.Parameter != Convert.ToBase64String(Encoding.ASCII.GetBytes(":good")))
             return Answer(HttpStatusCode.NonAuthoritativeInformation, "<html>Sign in</html>");
         var path = request.RequestUri!.AbsolutePath;
+        if (path.StartsWith("/contoso/_apis/wit/workitems/"))
+        {
+            var number = int.Parse(path.Split('/')[^1]);
+            return request.Method == HttpMethod.Patch ? Change(number, request, cancel) : Answer(HttpStatusCode.OK, Whole(number).ToJsonString());
+        }
         JsonNode? answer = path switch
         {
-            "/contoso/_apis/connectionData" => new JsonObject { ["authenticatedUser"] = new JsonObject { ["id"] = Me, ["providerDisplayName"] = "Robin" } },
+            "/contoso/_apis/connectionData" => new JsonObject { ["authenticatedUser"] = new JsonObject { ["id"] = Me, ["providerDisplayName"] = "Robin", ["properties"] = new JsonObject { ["Account"] = new JsonObject { ["$value"] = "robin@contoso.com" } } } },
             "/contoso/_apis/wit/fields" => Values(new JsonObject { ["referenceName"] = "Custom.Effort", ["name"] = "Effort in hours", ["type"] = "double" }, new JsonObject { ["referenceName"] = "System.Title", ["name"] = "Title", ["type"] = "string" }),
             "/contoso/Shop/_apis/wit/queries/" + Query => new JsonObject { ["name"] = "Ready for test" },
             "/contoso/Shop/_apis/wit/wiql/" + Query => Numbers(InQuery),

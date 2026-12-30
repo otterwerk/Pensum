@@ -1,12 +1,12 @@
 # Connect to Azure DevOps
 
-Pensum works with Azure DevOps in the cloud (dev.azure.com). It only reads. Nothing you do in Pensum changes anything there.
+Pensum works with Azure DevOps in the cloud (dev.azure.com). It changes nothing there unless you allow it.
 
 ## Make a token
 
 1. In Azure DevOps, open **User settings** (next to your picture), then **Personal access tokens**.
 2. **New Token**, for one organization. Choose **Custom defined** and tick:
-   - **Work Items**: Read
+   - **Work Items**: Read, or **Read & write** if Pensum may change items
    - **Code**: Read, for the reviews that wait for you
    - **Project and Team**: Read
 3. Copy the token.
@@ -26,6 +26,20 @@ the address from your browser and paste it under **Your lists**. Shared queries 
 of the current iteration may need a team, which Pensum can't take from the address yet.
 
 Pensum reads again when it starts and every five minutes.
+
+## Changes in Azure
+
+Switch **Changes in Azure** to *Allowed* in the settings. It is off until you do. Try it on a test project first.
+
+| When | What happens in Azure |
+|---|---|
+| A free item enters your day | It is assigned to you, after a check that nobody took it in the meantime |
+| That item leaves your day again | Your name is removed, but only if Pensum had put it there |
+| You take over a colleague's item | It is assigned to you |
+| You press one of your buttons | What you set for it: a new state, a comment, a tag, or who has it next |
+
+Start with the set for **Testing** or **Development** and change it. State names differ between projects. If Azure refuses
+a change, Pensum shows what Azure said and leaves the item as it was.
 
 ## Hours
 

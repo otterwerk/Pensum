@@ -148,6 +148,8 @@ internal sealed partial class MainWindow
                     Button("NotNow", T("Not now", "Jetzt nicht"), _planner.NotNow),
                 },
             });
+        if (!_cameUp)
+            card.Children.AddRange(AzureActions(item));
         var border = Card(card, border: "Edge", radius: 13);
         (border.BorderThickness, border.Padding) = (new(2), new(18, 14));
         return border;

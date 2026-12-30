@@ -13,7 +13,7 @@ public sealed class AzureException(AzureProblem problem, string detail) : Except
     public AzureProblem Problem { get; } = problem;
 }
 
-/// <summary>The questions Pensum asks Azure DevOps. It only reads: nothing here changes anything there.</summary>
+/// <summary>What Pensum asks Azure DevOps. Only <see cref="Change"/> changes something there.</summary>
 public sealed class AzureClient
 {
     private readonly HttpClient _http;
@@ -32,13 +32,13 @@ public sealed class AzureClient
     /// <summary>A client that does not follow redirects, so the token goes nowhere else.</summary>
     public static HttpClient Web() => new(new HttpClientHandler { AllowAutoRedirect = false }) { Timeout = TimeSpan.FromSeconds(30) };
 
-    private async Task<JsonNode> Ask(string path, JsonNode? body = null)
+    private async Task<JsonNode> Ask(string path, JsonNode? body = null, HttpMethod? method = null)
     {
-        using var request = new HttpRequestMessage(body is null ? HttpMethod.Get : HttpMethod.Post, _root + path);
+        using var request = new HttpRequestMessage(method ?? (body is null ? HttpMethod.Get : HttpMethod.Post), _root + path);
         request.Headers.Authorization = _key;
         request.Headers.Accept.Add(new("application/json"));
         if (body is not null)
-            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, "application/json");
+            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, method == HttpMethod.Patch ? "application/json-patch+json" : "application/json");
         try
         {
             using var response = await _http.SendAsync(request).ConfigureAwait(false);
@@ -50,7 +50,7 @@ public sealed class AzureClient
             if (response.StatusCode == HttpStatusCode.NotFound)
                 throw new AzureException(AzureProblem.NotFound, path);
             if (!response.IsSuccessStatusCode)
-                throw new AzureException(AzureProblem.Other, $"{(int)response.StatusCode} {response.ReasonPhrase}");
+                throw new AzureException(AzureProblem.Other, Why(await response.Content.ReadAsStringAsync().ConfigureAwait(false)) ?? $"{(int)response.StatusCode} {response.ReasonPhrase}");
             return JsonNode.Parse(await response.Content.ReadAsStringAsync().ConfigureAwait(false)) ?? throw new AzureException(AzureProblem.Other, "Empty answer");
         }
         catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
@@ -67,10 +67,28 @@ public sealed class AzureClient
     private static string Text(JsonNode? value) => value?.ToString() ?? "";
     private static string Part(string name) => Uri.EscapeDataString(name);
 
-    public async Task<(string Id, string Name)> Me()
+    // Azure says in its own words why it refused, like which state a type doesn't have.
+    private static string? Why(string body)
+    {
+        try { return JsonNode.Parse(body)?["message"]?.ToString(); }
+        catch (JsonException) { return null; }
+    }
+
+    public async Task<(string Id, string Name, string Account)> Me()
     {
         var user = (await Ask("_apis/connectionData?api-version=7.1-preview"))["authenticatedUser"];
-        return (Text(user?["id"]), Text(user?["providerDisplayName"]));
+        return (Text(user?["id"]), Text(user?["providerDisplayName"]), Text(user?["properties"]?["Account"]?["$value"]));
+    }
+
+    public Task<JsonNode> Item(int number) => Ask($"_apis/wit/workitems/{number}?api-version=7.1");
+
+    /// <summary>Sets fields of an item, but only if nobody changed it since revision <paramref name="revision"/>. Returns the item as it is then.</summary>
+    public Task<JsonNode> Change(int number, int revision, IReadOnlyDictionary<string, string> fields)
+    {
+        var patch = new JsonArray(new JsonObject { ["op"] = "test", ["path"] = "/rev", ["value"] = revision });
+        foreach (var (name, value) in fields)
+            patch.Add((JsonNode)new JsonObject { ["op"] = "add", ["path"] = "/fields/" + name, ["value"] = value });
+        return Ask($"_apis/wit/workitems/{number}?api-version=7.1", patch, HttpMethod.Patch);
     }
 
     /// <summary>Reference name and name of every field that holds a number.</summary>

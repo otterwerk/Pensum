@@ -12,7 +12,7 @@
 
 A calm planner for people who work with Azure DevOps, for Windows and Linux. *Pensum* is the work you set yourself for a day.
 
-> **Early days.** Pensum reads from Azure DevOps but changes nothing there yet. There is no release.
+> **Early days.** Pensum has not been tried against a real Azure DevOps organization yet, and there is no release.
 
 **Calmilla** is the otter who keeps you company. She says one calm line that fits the moment, and then she is quiet again.
 
@@ -46,6 +46,9 @@ Each list can be one of your Azure queries. [Connect to Azure DevOps](docs/AZURE
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/backlog-dark.png">
   <img alt="The backlog with its lists on the left" src="docs/images/backlog-light.png">
 </picture>
+
+**Say you have it, and say you're done.** If you allow it, a free item is assigned to you when it enters your day, and your
+own buttons, like *Test OK*, change it in Azure.
 
 It speaks English and German and has a light and a dark look. Your plan stays on your own computer. Until you connect, it shows invented sample items.
 

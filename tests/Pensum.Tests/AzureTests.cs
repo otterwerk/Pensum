@@ -67,7 +67,7 @@ public sealed class AzureTests
         Assert.Equal(1.5, Number(3).BoardHours);
         Assert.Equal("Faster checkout", _planner.Backlog(Lists.Reviews).Single().Title);
         Assert.All(_azure.Asked, r => Assert.Equal("dev.azure.com", r.RequestUri!.Host));
-        // Nothing is changed in Azure: apart from asking for items and searching, everything is a plain look.
+        // Nothing is changed in Azure while you haven't allowed it: apart from asking for items and searching, everything is a plain look.
         Assert.All(_azure.Asked.Where(r => r.Method != HttpMethod.Get), r => Assert.Matches("/_apis/wit/(workitemsbatch|wiql)$", r.RequestUri!.AbsolutePath));
     }
 
@@ -148,5 +148,101 @@ public sealed class AzureTests
         Assert.Empty(_tokens.Kept);
         Assert.Null(_planner.Plan.Azure);
         Assert.DoesNotContain(_planner.Plan.Items, i => i.Kind != Kind.Thought);
+    }
+
+    private async Task Allowed()
+    {
+        await Connected();
+        _planner.Plan.Azure!.Writes = true;
+    }
+
+    private string Sent(int change, string field) => _azure.Changes[change].Patch.Single(s => s!["path"]!.ToString() == "/fields/" + field)!["value"]!.ToString();
+
+    [Fact]
+    public async Task Nothing_is_changed_until_you_allow_it()
+    {
+        await Connected();
+        _planner.Move(Number(1), Place.Today);
+        await _connection.Settled;
+        Assert.Empty(_azure.Changes);
+    }
+
+    [Fact]
+    public async Task A_free_item_is_yours_while_it_is_in_your_day()
+    {
+        await Allowed();
+        _planner.Move(Number(1), Place.Today);
+        await _connection.Settled;
+        Assert.Equal(("robin@contoso.com", true, true), (Sent(0, "System.AssignedTo"), Number(1).Mine, Number(1).Claimed));
+        Assert.Equal("test", _azure.Changes[0].Patch[0]!["op"]!.ToString());
+        _planner.Move(Number(1), Place.Week);
+        await _connection.Settled;
+        Assert.Equal(("", false, false), (Sent(1, "System.AssignedTo"), Number(1).Mine, Number(1).Claimed));
+        Assert.Equal(2, _azure.Changes.Count);
+    }
+
+    [Fact]
+    public async Task What_was_yours_before_stays_yours()
+    {
+        await Allowed();
+        _planner.Move(Number(3), Place.Today);
+        _planner.Move(Number(3), Place.Backlog);
+        await _connection.Settled;
+        Assert.Empty(_azure.Changes);
+    }
+
+    [Fact]
+    public async Task An_item_somebody_took_meanwhile_is_left_to_them()
+    {
+        await Allowed();
+        _azure.Items[1]["System.AssignedTo"] = FakeAzure.Person("sam");
+        _planner.Move(Number(1), Place.Today);
+        await _connection.Settled;
+        Assert.Empty(_azure.Changes);
+        Assert.Equal("Sam", Number(1).Colleague);
+    }
+
+    [Fact]
+    public async Task You_can_take_a_colleagues_item_over()
+    {
+        _azure.Items[1]["System.AssignedTo"] = FakeAzure.Person("sam");
+        await Allowed();
+        Assert.True(await _connection.TakeOver(Number(1)));
+        Assert.Equal((true, Place.Today), (Number(1).Mine, Number(1).Place));
+    }
+
+    [Fact]
+    public async Task A_button_does_what_you_set_and_finishes_your_part()
+    {
+        _azure.Items[1]["System.Tags"] = "UI";
+        _azure.Items[1]["Microsoft.VSTS.Common.ResolvedBy"] = new System.Text.Json.Nodes.JsonObject { ["uniqueName"] = "sam@contoso.com" };
+        await Allowed();
+        var button = new ActionButton { Name = "Back", State = "Active", Tag = "Again", Asks = true, GiveTo = GiveTo.Resolver };
+        Assert.True(await _connection.Press(Number(1), button, "Still <broken>"));
+        Assert.Equal("Still &lt;broken&gt;", Sent(0, "System.History"));
+        Assert.Equal("UI; Again", Sent(0, "System.Tags"));
+        Assert.Equal("sam@contoso.com", Sent(0, "System.AssignedTo"));
+        Assert.True(Number(1).Done);
+    }
+
+    [Fact]
+    public async Task An_item_a_button_frees_is_not_taken_again()
+    {
+        await Allowed();
+        _planner.Move(Number(1), Place.Today);
+        await _connection.Settled;
+        Assert.True(await _connection.Press(Number(1), new() { Name = "Ready", State = "Resolved", GiveTo = GiveTo.Nobody }));
+        await _connection.Settled;
+        Assert.Equal((false, true, 2), (Number(1).Mine, Number(1).Done, _azure.Changes.Count));
+    }
+
+    [Fact]
+    public async Task What_Azure_refuses_is_said_in_its_words_and_changes_nothing()
+    {
+        await Allowed();
+        _azure.Refuse = "The field 'State' has no value 'Tested'.";
+        Assert.False(await _connection.Press(Number(1), new() { Name = "OK", State = "Tested" }));
+        Assert.Contains("no value 'Tested'", _connection.Refused);
+        Assert.False(Number(1).Done);
     }
 }

@@ -11,8 +11,21 @@ public interface ITokenStore
 }
 
 /// <summary>Connects the plan with Azure DevOps and reads from it. Call it from one thread only.</summary>
-public sealed class Connection(Planner planner, ITokenStore tokens, HttpClient http, TimeProvider clock)
+public sealed partial class Connection
 {
+    private readonly Planner planner;
+    private readonly ITokenStore tokens;
+    private readonly HttpClient http;
+    private readonly TimeProvider clock;
+    /// <summary>Reading and writing take turns.</summary>
+    private readonly SemaphoreSlim _turn = new(1);
+
+    public Connection(Planner planner, ITokenStore tokens, HttpClient http, TimeProvider clock)
+    {
+        (this.planner, this.tokens, this.http, this.clock) = (planner, tokens, http, clock);
+        planner.Changed += () => Settled = Reconcile();
+    }
+
     private bool _busy;
 
     /// <summary>Why the last look didn't work, or null.</summary>
@@ -43,7 +56,7 @@ public sealed class Connection(Planner planner, ITokenStore tokens, HttpClient h
             return AzureProblem.NotFound;
         if (string.IsNullOrWhiteSpace(token))
             return AzureProblem.Token;
-        (string Id, string Name) me;
+        (string Id, string Name, string Account) me;
         try
         {
             me = await new AzureClient(http, name, token).Me();
@@ -63,7 +76,8 @@ public sealed class Connection(Planner planner, ITokenStore tokens, HttpClient h
         planner.Plan.Releases.RemoveAll(r => r.Sample);
         planner.Plan.Azure = new()
         {
-            Organization = name, Me = me.Id, MyName = me.Name, Expires = expires,
+            Organization = name, Me = me.Id, MyName = me.Name, MyAccount = me.Account, Expires = expires,
+            Writes = before?.Writes ?? false, Buttons = before?.Buttons ?? [],
             Queries = before?.Queries ?? [], HoursFields = before?.HoursFields ?? [],
         };
         Problem = null;
@@ -101,6 +115,7 @@ public sealed class Connection(Planner planner, ITokenStore tokens, HttpClient h
         }
         _busy = true;
         Changed?.Invoke();
+        await _turn.WaitAsync();
         try
         {
             var planned = planner.Plan.Items.Where(i => !i.Sample && i.Kind is not (Kind.Thought or Kind.Review) && i.Number is not null && i.Place != Place.Backlog)
@@ -117,9 +132,12 @@ public sealed class Connection(Planner planner, ITokenStore tokens, HttpClient h
         }
         finally
         {
+            _turn.Release();
             _busy = false;
+            _refused.Clear();
             Changed?.Invoke();
         }
+        await Reconcile();
     }
 
     /// <summary>Adds the query behind an address as a list. Returns why not.</summary>
