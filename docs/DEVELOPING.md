@@ -1,0 +1,20 @@
+# Developing
+
+You need the .NET 10 SDK.
+
+```sh
+dotnet test --solution Pensum.slnx
+dotnet run --project src/Pensum
+```
+
+| Folder | What it is |
+|---|---|
+| `src/Pensum.Core` | The plan and what you can do with it, without a window |
+| `src/Pensum` | The window |
+| `tests/Pensum.Tests` | Tests of the plan, and clicks through the real window |
+| `otter-kit` | A copy of what all Otterwerk apps share. Don't edit it here: a test fails if you do |
+
+- `PENSUM_DATA` points the app at another folder, so your own plan stays untouched.
+- With `PENSUM_SHOTS` set to a folder, the window tests save pictures there, light and dark. The pictures in the README are those.
+- Every text is written as `T("Week", "Woche")`, and a test fails when something stays English in German.
+- The otter and the header picture are drawn in otter-kit. This repository only has finished copies.

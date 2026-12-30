@@ -1,0 +1,32 @@
+using System.Globalization;
+
+namespace Pensum.Core;
+
+/// <summary>The language of the app. System is German on a German Windows, and English everywhere else.</summary>
+public enum Language { System, English, German }
+
+/// <summary>Both languages are written next to each other where a text is used, so neither can be missing or out of date.</summary>
+public static class Texts
+{
+    private static readonly string[] EnglishDays = ["Monday", "Tuesday", "Wednesday", "Thursday", "Friday", "Saturday", "Sunday"];
+    private static readonly string[] GermanDays = ["Montag", "Dienstag", "Mittwoch", "Donnerstag", "Freitag", "Samstag", "Sonntag"];
+
+    public static bool German { get; private set; }
+
+    public static void Use(Language language) =>
+        German = language == Language.German || (language == Language.System && CultureInfo.InstalledUICulture.TwoLetterISOLanguageName == "de");
+
+    /// <summary>The text in the language of the app.</summary>
+    public static string T(string english, string german) => German ? german : english;
+
+    public static string DayName(DateOnly date) => (German ? GermanDays : EnglishDays)[((int)date.DayOfWeek + 6) % 7];
+
+    /// <summary>2.5 → "2.5 h", in German "2,5 h"; 0.5 → "30 min"</summary>
+    public static string Hours(double hours)
+    {
+        if (hours > 0 && hours < 1)
+            return $"{Math.Round(hours * 60)} min";
+        var number = Math.Round(hours, 1).ToString("0.#", CultureInfo.InvariantCulture);
+        return (German ? number.Replace('.', ',') : number) + " h";
+    }
+}

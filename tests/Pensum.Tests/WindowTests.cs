@@ -1,0 +1,160 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Headless;
+using Avalonia.Interactivity;
+using Avalonia.Media.Imaging;
+using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
+using Pensum.Core;
+
+namespace Pensum.Tests;
+
+public static class HeadlessApp
+{
+    public static AppBuilder BuildAvaloniaApp() => AppBuilder.Configure<App>().UseSkia().UseHeadless(new() { UseHeadlessDrawing = false });
+}
+
+/// <summary>Clicks through the real windows. With PENSUM_SHOTS set to a folder, it also saves pictures there.</summary>
+public sealed class WindowTests
+{
+    private static readonly HeadlessUnitTestSession Session = HeadlessUnitTestSession.StartNew(typeof(HeadlessApp));
+
+    private static Task On(Action<MainWindow, Planner> test, Language language = Language.English) => Session.Dispatch(() =>
+    {
+        var at = new DateTime(2026, 12, 30, 9, 0, 0);
+        var planner = new Planner(Samples.Plan(DateOnly.FromDateTime(at), language), new FixedClock(at));
+        var window = new MainWindow(planner);
+        window.Show();
+        Dispatcher.UIThread.RunJobs();
+        try
+        {
+            test(window, planner);
+        }
+        finally
+        {
+            window.Close();
+            Texts.Use(Language.English);
+        }
+        return true;
+    }, CancellationToken.None);
+
+    private static T Find<T>(Window w, string name) where T : Control
+    {
+        Dispatcher.UIThread.RunJobs();
+        return w.GetVisualDescendants().OfType<T>().First(c => c.Name == name);
+    }
+
+    private static void Click(Window w, string name)
+    {
+        Find<Button>(w, name).RaiseEvent(new RoutedEventArgs(Button.ClickEvent));
+        Dispatcher.UIThread.RunJobs();
+    }
+
+    private static IEnumerable<string> Words(Window w) => w.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").Where(t => t.Any(char.IsLetter));
+
+    private static void Shot(Window w, string name)
+    {
+        if (Environment.GetEnvironmentVariable("PENSUM_SHOTS") is not { Length: > 0 } folder)
+            return;
+        Directory.CreateDirectory(folder);
+        foreach (var (theme, suffix) in new[] { (ThemeVariant.Light, "light"), (ThemeVariant.Dark, "dark") })
+        {
+            Application.Current!.RequestedThemeVariant = theme;
+            Dispatcher.UIThread.RunJobs();
+            AvaloniaHeadlessPlatform.ForceRenderTimerTick();
+            w.CaptureRenderedFrame()!.Save(Path.Combine(folder, $"{name}-{suffix}.png"), new PngBitmapEncoderOptions());
+        }
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
+    }
+
+    [Fact]
+    public Task The_day_shows_the_current_item_and_done_moves_on() => On((w, p) =>
+    {
+        Shot(w, "day");
+        var first = p.Now!;
+        Click(w, "Done");
+        Assert.True(first.Done);
+        Assert.NotSame(first, p.Now);
+        Assert.Contains("Done today", Words(w));
+    });
+
+    [Fact]
+    public Task Something_that_came_up_is_noted_and_put_first() => On((w, p) =>
+    {
+        Click(w, "CameUp");
+        Find<TextBox>(w, "What").Text = "Help Jonas";
+        Find<TextBox>(w, "Where").Text = "At the export";
+        Click(w, "CameUpOk");
+        Assert.Equal("Help Jonas", p.Now!.Title);
+        Assert.Contains(p.Plan.Items, i => i.StoppedAt == "At the export");
+    });
+
+    [Fact]
+    public Task A_thought_lands_in_your_thoughts() => On((w, p) =>
+    {
+        Find<TextBox>(w, "Thought").Text = "Water the plant";
+        Click(w, "Keep");
+        Assert.Contains(p.Backlog(Source.Thoughts), i => i.Title == "Water the plant");
+        Assert.Equal("", Find<TextBox>(w, "Thought").Text);
+    });
+
+    [Fact]
+    public Task The_week_and_the_backlog_move_items_into_your_plan() => On((w, p) =>
+    {
+        w.Go(Tab.Week);
+        Shot(w, "week");
+        var later = p.LaterThisWeek.First();
+        Click(w, "Today" + later.Id);
+        Assert.Equal(Place.Today, later.Place);
+        w.Go(Tab.Backlog);
+        Shot(w, "backlog");
+        var bug = p.Backlog(Source.Next).First();
+        Click(w, "Week" + bug.Id);
+        Assert.Equal(Place.Week, bug.Place);
+        Click(w, "ListMine");
+        var mine = p.Backlog(Source.Mine).First();
+        Click(w, "Open" + mine.Id);
+        Shot(w, "details");
+        Click(w, "DetailsToday");
+        Assert.Equal(Place.Today, mine.Place);
+    });
+
+    [Fact]
+    public Task Calmilla_can_be_sent_quiet() => On((w, p) =>
+    {
+        w.Go(Tab.Settings);
+        Shot(w, "settings");
+        Find<ToggleSwitch>(w, "Talks").IsChecked = false;
+        w.Go(Tab.Day);
+        Dispatcher.UIThread.RunJobs();
+        Assert.DoesNotContain(w.GetVisualDescendants().OfType<Control>(), c => c.Name == "Says");
+    });
+
+    [Fact]
+    public Task German_leaves_nothing_in_English() => On((w, p) =>
+    {
+        // The same in both languages
+        string[] same = ["Pensum", "Backlog", "Bug", "Review", "Reviews", "OK", "Pull Requests", "English", "Deutsch"];
+        List<string> english = [], german = [];
+        foreach (var (language, words) in new[] { (Language.English, english), (Language.German, german) })
+        {
+            p.Plan.Language = language;
+            var fresh = new MainWindow(p);
+            fresh.Show();
+            foreach (var tab in Enum.GetValues<Tab>())
+            {
+                fresh.Go(tab);
+                Dispatcher.UIThread.RunJobs();
+                if (language == Language.German)
+                    Shot(fresh, "de-" + tab.ToString().ToLowerInvariant());
+                words.AddRange(Words(fresh));
+            }
+            fresh.Close();
+        }
+        // Titles of the samples were made once, in the language of the first start.
+        var titles = p.Plan.Items.SelectMany(i => new[] { i.Title, i.StoppedAt ?? "" }).ToHashSet();
+        var left = german.Intersect(english).Where(t => !titles.Contains(t) && !same.Contains(t.Split("  ")[0]) && !System.Text.RegularExpressions.Regex.IsMatch(t, @"^(Bug|Review) \d+|^[\d.,]+ (h|min)")).ToList();
+        Assert.True(left.Count == 0, "Still in English: " + string.Join(" | ", left));
+    });
+}

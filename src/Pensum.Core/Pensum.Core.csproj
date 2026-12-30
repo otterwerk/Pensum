@@ -1,0 +1,6 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <ItemGroup>
+    <InternalsVisibleTo Include="Pensum.Tests" />
+    <ProjectReference Include="..\..\otter-kit\OtterKit\OtterKit.csproj" />
+  </ItemGroup>
+</Project>
