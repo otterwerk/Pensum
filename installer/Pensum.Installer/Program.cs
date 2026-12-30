@@ -20,10 +20,15 @@ return InstallerHost.Run(args, plan =>
                 .OnLoad(RunningApp.Close)
                 .CloseApplication("Pensum.exe", true, 3)
                 // As the user who installs it, not as administrator.
-                .RunAfterInstall("Pensum.exe", "--installed", c => { c.Elevated = false; c.CheckExitCode = false; })))
+                .RunAfterInstall("Pensum.exe", "--installed", c => { c.Elevated = false; c.CheckExitCode = false; })
+                // Takes the start with the computer away again.
+                .RunBeforeUninstall("Pensum.exe", "--uninstall", c => { c.Elevated = false; c.CheckExitCode = false; })))
         .Linux(l => l
             .WithCategory("Office")
             // The sandbox of a Flatpak allows nothing but a window. Azure DevOps needs the network,
             // and the token is kept in the keyring of the desktop.
             .WithFlatpakPermission("--share=network")
-            .WithFlatpakPermission("--talk-name=org.freedesktop.secrets"))));
+            .WithFlatpakPermission("--talk-name=org.freedesktop.secrets")
+            // Where Feierabend says that you are clocked in, and the entry that starts Pensum with the desktop.
+            .WithFlatpakPermission("--filesystem=xdg-run/otterwerk:create")
+            .WithFlatpakPermission("--filesystem=xdg-config/autostart:create"))));

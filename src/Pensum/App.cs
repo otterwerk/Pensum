@@ -4,6 +4,7 @@ using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
 using OtterKit;
+using OtterKit.App;
 using Pensum.Core.Dockhand;
 using Pensum.Core;
 
@@ -38,6 +39,26 @@ internal sealed class App : Application
             var deck = new DeckLink(planner, window, work => Dispatcher.UIThread.Post(work), AppStart.Command(otherwise: "pensum", alwaysQuoted: true));
             window.Deck = deck;
             deck.Start();
+            if (Autostart.Available)
+                window.Startup = new Autostart();
+            var atWork = new ClockSignal();
+            window.AtWork = () => atWork.Read(DateTimeOffset.Now);
+            // Started with the computer: out of the way until you want it, or until you clock in.
+            if (desktop.Args?.Contains(Program.Background) == true)
+                window.WindowState = WindowState.Minimized;
+            void Show()
+            {
+                if (window.WindowState == WindowState.Minimized)
+                    window.WindowState = WindowState.Normal;
+                window.Activate();
+            }
+            var look = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) };
+            look.Tick += (_, _) =>
+            {
+                if (window.LookAtClock())
+                    Show();
+            };
+            look.Start();
             // The app may stay open over night.
             var minute = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
             var minutes = 0;
@@ -48,14 +69,14 @@ internal sealed class App : Application
                     await connection.Refresh();
             };
             minute.Start();
-            window.Opened += async (_, _) => await connection.Refresh();
-            _ = updates.KeepLookingAsync();
-            _ = Program.ListenForSecondStart(() =>
+            window.Opened += async (_, _) =>
             {
-                if (window.WindowState == WindowState.Minimized)
-                    window.WindowState = WindowState.Normal;
-                window.Activate();
-            });
+                if (window.LookAtClock())
+                    Show();
+                await connection.Refresh();
+            };
+            _ = updates.KeepLookingAsync();
+            _ = Program.ListenForSecondStart(Show);
         }
         base.OnFrameworkInitializationCompleted();
     }

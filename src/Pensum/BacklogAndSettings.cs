@@ -92,6 +92,16 @@ internal sealed partial class MainWindow
                 Choose("LanguageChoice", T("Language", "Sprache"), (int)plan.Language, [T("Like my computer", "Wie mein Computer"), "English", "Deutsch"], i => plan.Language = (Language)i)),
             Line(T("Let Calmilla talk", "Calmilla darf reden"), T("One line at the top of Day and Week", "Ein Satz oben bei Tag und Woche"), talks));
 
+        if (Startup is { } startup)
+        {
+            var start = new ToggleSwitch { Name = "Autostart", IsChecked = startup.On, OnContent = "", OffContent = "" }.Say(T("Start with the computer", "Mit dem Computer starten"));
+            start.IsCheckedChanged += (_, _) => startup.On = start.IsChecked == true;
+            column.Children.Add(Line(T("Start with the computer", "Mit dem Computer starten"), T("Pensum starts minimized when you sign in", "Pensum startet beim Anmelden minimiert"), start));
+        }
+
+        if (AtWork is not null)
+            column.Children.Add(FeierabendSection());
+
         if (_deck is not null)
             column.Children.Add(DeckSection(_deck));
 

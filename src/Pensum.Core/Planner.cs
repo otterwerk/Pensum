@@ -64,6 +64,10 @@ public sealed class Plan
     public bool Tabs { get; set; }
     /// <summary>What Calmilla still wants to ask: to plan the day or the week.</summary>
     public Ask Ask { get; set; }
+    /// <summary>Whether Calmilla asks when you clock in with Feierabend.</summary>
+    public bool AskAtClockIn { get; set; } = true;
+    /// <summary>The last day a clock-in was heard of. Clocking in again after a break asks nothing.</summary>
+    public DateOnly ClockedInOn { get; set; }
     /// <summary>The connection to Azure DevOps, or null while you try the app with samples.</summary>
     public AzureSettings? Azure { get; set; }
 }
@@ -130,6 +134,17 @@ public sealed partial class Planner(Plan plan, TimeProvider clock)
     }
 
     private static DateOnly Monday(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+
+    /// <summary>You are at work. True the first time of a day when there is still something to ask.</summary>
+    public bool ClockedIn()
+    {
+        NewDay();
+        if (Plan.ClockedInOn == Today)
+            return false;
+        Plan.ClockedInOn = Today;
+        Save();
+        return Plan.AskAtClockIn && Plan.CalmillaTalks && Plan.Welcomed && Plan.Ask != Ask.Nothing;
+    }
 
     public void Asked()
     {

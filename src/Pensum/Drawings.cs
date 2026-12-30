@@ -71,6 +71,9 @@ internal static class Otters
     /// <summary>Dockhand's otter, who comes to visit. The kit has him.</summary>
     public static Bitmap Dockmar => OtterArt.Picture("dockmar-sit");
 
+    /// <summary>Feierabend's otter.</summary>
+    public static Bitmap Helpmut => OtterArt.Picture("helpmut-sit");
+
     public static Bitmap Calmilla(string pose)
     {
         if (!Loaded.TryGetValue(pose, out var picture))

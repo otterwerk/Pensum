@@ -12,6 +12,8 @@ internal static class Program
         ? folder : Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pensum");
 
     private const string PipeName = "Pensum.Show";
+    /// <summary>What autostart passes.</summary>
+    public const string Background = "--background";
 
     /// <summary>The version typed into the Release workflow, which hands it to the build.</summary>
     public static Version Version { get; } = typeof(Program).Assembly.GetName().Version ?? new();
@@ -23,6 +25,11 @@ internal static class Program
         if (args.Contains("--installed"))
         {
             Process.Start(new ProcessStartInfo(Environment.ProcessPath!) { UseShellExecute = true });
+            return 0;
+        }
+        if (args.Contains("--uninstall"))
+        {
+            new Autostart().On = false;
             return 0;
         }
         // A second start would write over what the first one saves.

@@ -80,3 +80,11 @@ Point at the top bar, or type in it, and it is back in full, so a passing though
 
 - Type a step and press Enter. *Already done* adds it ticked, for what you did before you wrote it down.
 - Notes and steps are only on your computer and never go to Azure DevOps. They come back when a finished item is reopened.
+
+## Start with the computer
+
+**Settings, Start with the computer** starts Pensum minimized when you sign in.
+
+## When you clock in
+
+With [Feierabend](https://github.com/otterwerk/feierabend) running on the same computer, Calmilla asks about your day when you first clock in, and Pensum comes to the front. Pensum has to be running too. Switch it off under **Settings, With Feierabend**. She asks nothing if you already answered that day.
