@@ -273,6 +273,28 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task A_copy_follows_what_is_dragged() => On((w, p) =>
+    {
+        var item = p.LaterThisWeek.First();
+        var row = Find<Button>(w, "TabWeek");
+        w.Lift(row, item);
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(DataFormat.CreateStringApplicationFormat("pensum-item"), item.Id.ToString()));
+        var at = new Point(500, 420);
+        w.DragDrop(at, RawDragEventType.DragEnter, data, DragDropEffects.Move);
+        w.DragDrop(at, RawDragEventType.DragOver, data, DragDropEffects.Move);
+        Dispatcher.UIThread.RunJobs();
+        var copy = w.GetVisualDescendants().OfType<Border>().Single(b => b.Name == "Dragging");
+        Assert.True(copy.IsVisible);
+        Assert.Equal(514, Canvas.GetLeft(copy), 1.0);
+        Assert.Contains(item.Title, Words(w));
+        Shot(w, "dragging");
+        w.SetDown(row);
+        Assert.DoesNotContain(w.GetVisualDescendants().OfType<Border>(), b => b.Name == "Dragging");
+        Assert.Equal(1, row.Opacity);
+    });
+
+    [Fact]
     public Task An_item_can_be_dragged_onto_a_tab() => On((w, p) =>
     {
         var item = p.LaterThisWeek.First();
@@ -479,7 +501,7 @@ public sealed class WindowTests
         }
         // Titles of the samples were made once, in the language of the first start.
         var titles = p.Plan.Items.SelectMany(i => new[] { i.Title, i.StoppedAt ?? "", i.Description, i.State }.Concat(i.Steps.Select(s => s.Text))).Concat(p.Plan.Releases.Select(r => r.Name)).ToHashSet();
-        var left = german.Intersect(english).Where(t => !titles.Contains(t) && !same.Contains(t.Split("  ")[0]) && !System.Text.RegularExpressions.Regex.IsMatch(t, @"^(Bug|Review) \d+|^[\d.,]+ (h|min)")).ToList();
+        var left = german.Intersect(english).Where(t => !titles.Contains(t) && !same.Contains(t.Split("  ")[0]) && !System.Text.RegularExpressions.Regex.IsMatch(t, @"^(Bug|Review) \d+|^~?[\d.,]+ (h|min)")).ToList();
         Assert.True(left.Count == 0, "Still in English: " + string.Join(" | ", left));
     });
 }

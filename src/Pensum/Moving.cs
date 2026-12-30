@@ -1,5 +1,6 @@
 using Avalonia;
 using Avalonia.Controls;
+using Avalonia.Controls.Primitives;
 using Avalonia.Input;
 using Avalonia.Interactivity;
 using Avalonia.Layout;
@@ -40,8 +41,58 @@ internal sealed partial class MainWindow
             from = null;
             var data = new DataTransfer();
             data.Add(DataTransferItem.Create(Dragged, item.Id.ToString()));
-            await DragDrop.DoDragDropAsync(start, data, DragDropEffects.Move);
+            Lift(control, item);
+            try
+            {
+                await DragDrop.DoDragDropAsync(start, data, DragDropEffects.Move);
+            }
+            finally
+            {
+                SetDown(control);
+            }
         }, RoutingStrategies.Tunnel);
+    }
+
+    // A copy of the entry that follows the pointer while it is dragged. The system shows nothing by itself.
+    private Border? _ghost;
+
+    private void FollowDrags()
+    {
+        DragDrop.SetAllowDrop(this, true); // so the copy also follows where nothing can be dropped
+        AddHandler(DragDrop.DragOverEvent, (_, e) =>
+        {
+            if (!e.Handled)
+                e.DragEffects = DragDropEffects.None;
+            if (_ghost?.Parent is not Canvas layer)
+                return;
+            var at = e.GetPosition(layer);
+            Canvas.SetLeft(_ghost, at.X + 14);
+            Canvas.SetTop(_ghost, at.Y - 18);
+            _ghost.IsVisible = true;
+        }, RoutingStrategies.Bubble, handledEventsToo: true);
+    }
+
+    internal void Lift(Control from, Item item)
+    {
+        if (OverlayLayer.GetOverlayLayer(from) is not { } layer)
+            return;
+        var title = Label(item.Title, 14, FontWeight.Medium);
+        (title.TextTrimming, title.TextWrapping) = (TextTrimming.CharacterEllipsis, TextWrapping.NoWrap);
+        _ghost = new Border
+        {
+            Name = "Dragging", Child = title, MaxWidth = 320, Padding = new(14, 9), CornerRadius = new(10), BorderThickness = new(2),
+            BoxShadow = BoxShadows.Parse("0 6 18 0 #40000000"), Opacity = .95, IsHitTestVisible = false, IsVisible = false,
+        }.Paint(Border.BackgroundProperty, "Bg").Paint(Border.BorderBrushProperty, "Edge");
+        layer.Children.Add(_ghost);
+        from.Opacity = .35;
+    }
+
+    internal void SetDown(Control from)
+    {
+        if (_ghost?.Parent is Canvas layer)
+            layer.Children.Remove(_ghost);
+        _ghost = null;
+        from.Opacity = 1;
     }
 
     /// <summary>A place items can be dropped on.</summary>
