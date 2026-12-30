@@ -25,6 +25,9 @@ public static class Calmilla
         return ("tea", T($"{(open == 1 ? "One thing" : $"{open} things")} today{room}.", $"{(open == 1 ? "Eine Sache" : $"{open} Dinge")} heute{room}."));
     }
 
+    /// <summary>The line in focus mode, where she works along. The card already shows where you stopped.</summary>
+    public static string Focus() => T("Time to focus. Just this one, I'm with you.", "Jetzt wird fokussiert. Nur diese eine Sache, ich bin dabei.");
+
     public static string Week(Planner p)
     {
         var room = p.HoursThisWeek - p.PlannedThisWeek;

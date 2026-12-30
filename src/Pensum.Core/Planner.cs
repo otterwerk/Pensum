@@ -44,8 +44,6 @@ public sealed class Plan
             (item.Notes, item.Steps) = (kept.Notes, kept.Steps);
     }
 
-    /// <summary>Whether the current item shows its description, checklist and notes on the Day page.</summary>
-    public bool Focus { get; set; } = true;
     /// <summary>Whether the week shows its days.</summary>
     public bool WeekDays { get; set; }
     /// <summary>The connection to Azure DevOps, or null while you try the app with samples.</summary>

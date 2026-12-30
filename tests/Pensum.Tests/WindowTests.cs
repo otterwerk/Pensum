@@ -112,8 +112,9 @@ public sealed class WindowTests
     });
 
     [Fact]
-    public Task Steps_and_notes_are_written_in_the_focus_view() => On((w, p) =>
+    public Task Steps_and_notes_are_written_in_focus_mode() => On((w, p) =>
     {
+        Click(w, "FocusMode");
         var now = p.Now!;
         var before = now.Steps.Count;
         Find<TextBox>(w, "NowNewStep").Focus();
@@ -128,10 +129,6 @@ public sealed class WindowTests
         Click(w, $"NowRemoveStep{before}");
         Assert.Equal(before + 1, now.Steps.Count);
 
-        Click(w, "FocusSize");
-        Assert.DoesNotContain("Your notes", Words(w));
-        Shot(w, "day-less");
-        Click(w, "FocusSize");
 
         // Something changes while you type: the words, the field and the cursor stay.
         var notes = Find<TextBox>(w, "NowNotes");
@@ -149,6 +146,73 @@ public sealed class WindowTests
         w.Close();
         Assert.Equal(1, written);
     });
+
+    [Fact]
+    public Task Focus_mode_dims_everything_but_the_item_and_Calmilla_works_along() => On((w, p) =>
+    {
+        Assert.DoesNotContain("Your notes", Words(w));
+        Assert.Empty(Faint(w));
+        double CardTop() => Find<Border>(w, "Focus").TranslatePoint(default, w)!.Value.Y;
+        Dispatcher.UIThread.RunJobs();
+        var before = CardTop();
+        Click(w, "FocusMode");
+        Dispatcher.UIThread.RunJobs();
+        // The top bar and the header shrink, so the item starts much higher.
+        Assert.True(CardTop() < before - 100, $"{before} -> {CardTop()}");
+        Assert.Contains("Your notes", Words(w));
+        Assert.Contains(Calmilla.Focus(), Words(w));
+        var otter = Find<Image>(w, "Calmilla");
+        Assert.Equal("focus", otter.Tag);
+        Assert.NotEmpty(Faint(w));
+        // No lists and no numbers: only the item and Calmilla.
+        var shown = Words(w);
+        foreach (var gone in new[] { "After that", "Next in your week", "planned of", "Plan my day" })
+            Assert.DoesNotContain(shown, t => t.Contains(gone));
+        Assert.All(Faint(w), c => Assert.Equal(.2, c.Opacity, 3));
+        Assert.DoesNotContain(Faint(w), c => c == Find<Border>(w, "Focus") || c.IsVisualAncestorOf(Find<Border>(w, "Focus")) || c.IsVisualAncestorOf(Find<Image>(w, "Calmilla")));
+        Shot(w, "focus");
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+        Shot(w, "focus-dark");
+        Application.Current.RequestedThemeVariant = ThemeVariant.Default;
+
+        // Typing in something faint brings it back.
+        var thought = Find<TextBox>(w, "Thought");
+        thought.Focus();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(Faint(w, all: true), c => c.IsVisualAncestorOf(thought) && c.Opacity == 1);
+
+        // Other pages are not dimmed, and the day is still in focus mode on the way back.
+        Click(w, "TabWeek");
+        Assert.Empty(Faint(w));
+        Click(w, "TabDay");
+        Assert.NotEmpty(Faint(w, all: true));
+
+        // The buttons sit under the item: Done on the right, stepping away on the left.
+        Dispatcher.UIThread.RunJobs();
+        Point At(string name) => Find<Button>(w, name).TranslatePoint(default, w)!.Value;
+        Assert.True(At("Done").Y > Find<TextBox>(w, "NowNotes").TranslatePoint(default, w)!.Value.Y);
+        Assert.True(At("Done").X > At("NotNow").X + 300);
+        // Only the item scrolls, so the card and the buttons stay where they are.
+        var scroll = Find<ScrollViewer>(w, "Page");
+        Assert.True(Find<Border>(w, "Focus").IsVisualAncestorOf(scroll));
+        Find<TextBox>(w, "NowNotes").Text = string.Join('\n', Enumerable.Repeat("A long note", 40));
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
+        Assert.True(At("Done").Y < w.ClientSize.Height);
+        Find<TextBox>(w, "NowNotes").Text = "";
+
+        Click(w, "CameUp");
+        Assert.NotNull(Find<TextBox>(w, "What"));
+        Click(w, "CameUpCancel");
+
+        w.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(Faint(w));
+        Assert.DoesNotContain("Your notes", Words(w));
+    });
+
+    private static List<Control> Faint(Window w, bool all = false) =>
+        w.GetVisualDescendants().OfType<Control>().Where(c => c.Classes.Contains("dim") && (all || c.Opacity < 1)).ToList();
 
     [Fact]
     public Task An_item_can_be_dragged_onto_a_tab() => On((w, p) =>
@@ -338,6 +402,11 @@ public sealed class WindowTests
                 words.AddRange(Words(fresh));
             }
             fresh.Go(Tab.Day);
+            Click(fresh, "FocusMode");
+            if (language == Language.German)
+                Shot(fresh, "de-focus");
+            words.AddRange(Words(fresh));
+            Click(fresh, "FocusMode");
             foreach (var button in new[] { "PlanDay", "Why" })
             {
                 Click(fresh, button);
