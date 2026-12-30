@@ -1,2 +1,48 @@
-# Pensum
-A calm planner for people who work with Azure DevOps
+<h1 align="right">
+  <picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/images/chamomile-dark.svg">
+    <img alt="Pensum. Calmilla, an otter with a chamomile by her ear, stands in a field of chamomile" src="docs/images/chamomile-light.svg" width="100%">
+  </picture>
+  <br>
+  <a href="https://github.com/otterwerk"><picture>
+    <source media="(prefers-color-scheme: dark)" srcset="docs/brand/otterwerk-line-dark.svg">
+    <img alt="An Otterwerk app. Made by otters, with love." src="docs/brand/otterwerk-line-light.svg" height="42">
+  </picture></a>
+</h1>
+
+A calm planner for people who work with Azure DevOps, for Windows and Linux. *Pensum* is the work you set yourself for a day.
+
+> **Early days.** Pensum can't read from Azure DevOps yet and works on invented sample items. There is no release.
+
+**Calmilla** is the otter who keeps you company. She says one calm line that fits the moment, and then she is quiet again.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/day-dark.png">
+  <img alt="The day: how full it is, Calmilla, the current item and what comes next" src="docs/images/day-light.png">
+</picture>
+
+## What it does
+
+**One thing at a time.** The day shows the current item large and what comes after it. When something comes up, Pensum
+remembers where you stopped. [Your day](docs/DAY.md)
+
+**Not more than fits.** Each item has hours, and each day has the hours you really have for your own work. A guess says that
+it is one, and you can change it.
+
+**Your week, without a timetable.** Take items into your week, and from there into your day.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/week-dark.png">
+  <img alt="The week: what is for today and what is for later" src="docs/images/week-light.png">
+</picture>
+
+**A backlog you can read.** One list at a time, sorted by priority, with what your colleagues have at the bottom.
+
+<picture>
+  <source media="(prefers-color-scheme: dark)" srcset="docs/images/backlog-dark.png">
+  <img alt="The backlog with its lists on the left" src="docs/images/backlog-light.png">
+</picture>
+
+It speaks English and German and has a light and a dark look. Your plan stays on your own computer.
+
+[Build it yourself](docs/DEVELOPING.md)

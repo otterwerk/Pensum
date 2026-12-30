@@ -1,0 +1,7 @@
+<Solution>
+  <Project Path="otter-kit/OtterKit/OtterKit.csproj" />
+  <Project Path="otter-kit/OtterKit.Ui/OtterKit.Ui.csproj" />
+  <Project Path="src/Pensum.Core/Pensum.Core.csproj" />
+  <Project Path="src/Pensum/Pensum.csproj" />
+  <Project Path="tests/Pensum.Tests/Pensum.Tests.csproj" />
+</Solution>

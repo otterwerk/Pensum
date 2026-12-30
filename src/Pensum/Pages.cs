@@ -1,0 +1,229 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Pensum.Core;
+using static Pensum.Core.Texts;
+using static Pensum.Look;
+
+namespace Pensum;
+
+internal sealed partial class MainWindow
+{
+    /// <summary>The top of Day and Week: how full it is, and Calmilla.</summary>
+    private Control Hero(string title, string pose, string line, double planned, double capacity, IEnumerable<Item> items, Control hours, double guessed)
+    {
+        var room = capacity - planned;
+        var left = Label(room >= 0 ? T($"Room for {Hours(room)}", $"{Hours(room)} frei") : T($"{Hours(-room)} too much", $"{Hours(-room)} zu viel"), 16, FontWeight.Medium, room >= 0 ? "Ink" : "Over");
+        var numbers = new WrapPanel { ItemSpacing = 12, Children = { Label(T($"{Hours(planned)} planned of", $"{Hours(planned)} geplant von"), 16), hours, left } };
+        if (guessed > 0)
+            numbers.Children.Add(Label(T($"{Hours(guessed)} guessed", $"{Hours(guessed)} geschätzt"), 14, color: "Dim"));
+        var text = Column(9, Heading(title, 27), numbers, new Meter([.. items.Select(i => (i.Kind.ToString(), i.Hours))], capacity));
+        text.Margin = new(28, 16, 0, 34);
+        text.VerticalAlignment = VerticalAlignment.Center;
+
+        var otter = new Panel { Width = 132, Height = 140, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(14, 4, 22, 2) };
+        var glow = new Border { CornerRadius = new(90), Margin = new(-34, -20, -34, -26) }.Paint(Border.BackgroundProperty, "Glow");
+        glow.OpacityMask = new RadialGradientBrush { GradientStops = { new(Colors.Black, .25), new(Colors.Transparent, 1) } };
+        otter.Children.Add(glow);
+        otter.Children.Add(new Image { Name = "Calmilla", Tag = pose, Source = Otters.Calmilla(pose) }.Say(T("Calmilla the otter", "Calmilla, der Otter")));
+
+        var row = new DockPanel();
+        DockPanel.SetDock(otter, Dock.Right);
+        row.Children.Add(otter);
+        if (_planner.Plan.CalmillaTalks)
+        {
+            var bubble = Card(Label(line, 16), radius: 14);
+            (bubble.MaxWidth, bubble.VerticalAlignment, bubble.Margin) = (300, VerticalAlignment.Center, new(16, 0, 0, 14));
+            bubble.Name = "Says";
+            DockPanel.SetDock(bubble, Dock.Right);
+            row.Children.Add(bubble);
+        }
+        row.Children.Add(text);
+
+        var wave = new Wave { Height = 30, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false }.Paint(Wave.BackProperty, "Wave").Paint(Wave.FrontProperty, "Bg");
+        return new Border { Child = new Panel { Children = { wave, row } } }.Paint(Border.BackgroundProperty, "Soft");
+    }
+
+    private Control DayPage()
+    {
+        var today = _planner.Today;
+        var (pose, line) = Calmilla.Today(_planner);
+        var less = Button("Less", "−", () => _planner.MoreHoursToday(-.5)).Say(T("Fewer productive hours", "Weniger produktive Stunden"));
+        var more = Button("More", "+", () => _planner.MoreHoursToday(.5)).Say(T("More productive hours", "Mehr produktive Stunden"));
+        (less.MinHeight, less.Padding, more.MinHeight, more.Padding) = (28, new(9, 0), 28, new(9, 0));
+        var hours = Row(6, less, Label(Hours(_planner.HoursOn(today)), 16, FontWeight.Medium), more, Label(T("productive hours", "produktiven Stunden"), 16));
+        var hero = Hero(DayName(today), pose, line, _planner.PlannedToday, _planner.HoursOn(today), _planner.Day, hours, _planner.Day.Where(i => i.Guessed && !i.Done).Sum(i => i.Hours));
+
+        var main = Column(8);
+        if (_planner.Now is { } now)
+            main.Children.Add(NowCard(now));
+        var rest = _planner.Day.Where(i => !i.Done).Skip(1).ToList();
+        if (rest.Count > 0)
+        {
+            main.Children.Add(Sub(T("After that", "Danach")));
+            main.Children.AddRange(rest.Select(i => ItemRow(i, [("Now", T("Do now", "Jetzt"), () => _planner.DoNow(i))])));
+        }
+        var done = _planner.Day.Where(i => i.Done).ToList();
+        if (done.Count > 0)
+        {
+            main.Children.Add(Sub(T("Done today", "Heute erledigt")));
+            main.Children.AddRange(done.Select(i => ItemRow(i, [])));
+        }
+        if (!_planner.Day.Any())
+            main.Children.Add(Label(T("Nothing in your day yet. Take something from your week or the backlog.", "Noch nichts in deinem Tag. Nimm etwas aus der Woche oder dem Backlog."), color: "Dim"));
+
+        var side = Column(8, Heading(T("Next in your week", "Als Nächstes in der Woche"), 18));
+        side.Children.AddRange(_planner.LaterThisWeek.Select(i => ItemRow(i, [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today))])));
+        if (!_planner.LaterThisWeek.Any())
+            side.Children.Add(Label(T("Nothing else this week.", "Sonst nichts diese Woche."), color: "Dim"));
+        return Page(hero, main, side);
+    }
+
+    private Control WeekPage()
+    {
+        var items = _planner.Plan.Items.Where(i => i.Place != Place.Backlog && !i.Done).OrderBy(i => i.Place == Place.Week).ToList();
+        var hours = Label(T($"{Hours(_planner.HoursThisWeek)} until Friday", $"{Hours(_planner.HoursThisWeek)} bis Freitag"), 16, FontWeight.Medium);
+        var room = _planner.HoursThisWeek - _planner.PlannedThisWeek;
+        var hero = Hero(T("This week", "Diese Woche"), room < 0 ? "breathe" : "tea", Calmilla.Week(_planner), _planner.PlannedThisWeek, _planner.HoursThisWeek, items, hours, items.Where(i => i.Guessed).Sum(i => i.Hours));
+
+        var today = Column(8, Sub(T("Today", "Heute")));
+        today.Children.AddRange(_planner.Day.Where(i => !i.Done).Select(i => ItemRow(i, [("Later", T("Not today", "Nicht heute"), () => _planner.Move(i, Place.Week))])));
+        var later = Column(8, Sub(T("Later this week", "Später in dieser Woche")));
+        later.Children.AddRange(_planner.LaterThisWeek.Select(i => ItemRow(i,
+            [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today)), ("Back", T("Back", "Zurück"), () => _planner.Move(i, Place.Backlog))])));
+        return Page(hero, today, later);
+    }
+
+    /// <summary>A header over two columns.</summary>
+    private static Control Page(Control hero, Control left, Control right)
+    {
+        var columns = new Grid { ColumnDefinitions = new("3*,2*"), ColumnSpacing = 24, Margin = new(24, 16, 24, 24), Children = { left, right } };
+        Grid.SetColumn(right, 1);
+        DockPanel.SetDock(hero, Dock.Top);
+        return new DockPanel { Children = { hero, Scroll("Page", columns) } };
+    }
+
+    private static TextBlock Sub(string text)
+    {
+        var label = Label(text, 14, FontWeight.Medium, "Dim");
+        label.Margin = new(4, 8, 0, 0);
+        return label;
+    }
+
+    private Control NowCard(Item item)
+    {
+        var title = Column(2, Label(item.Title, 22, FontWeight.Medium), Label(Below(item), 14, color: "Dim"));
+        var head = new DockPanel();
+        var hours = HoursChip(item);
+        DockPanel.SetDock(hours, Dock.Right);
+        var sign = Sign(item.Kind);
+        sign.Margin = new(0, 0, 12, 0);
+        DockPanel.SetDock(sign, Dock.Left);
+        var open = Plain("Open" + item.Id, title, () => { _open = item; Draw(); }).Say(item.Title);
+        open.Padding = new(0);
+        head.Children.AddRange([hours, sign, open]);
+
+        var card = Column(11, Label(T("Now", "Jetzt"), 13, FontWeight.Medium, "Accent"), head);
+        if (item.StoppedAt is { } note)
+            card.Children.Add(Card(Label(T($"You stopped here: {note}", $"Hier warst du: {note}")), "Stopped", "Stopped", 9));
+        if (_cameUp)
+            card.Children.Add(CameUpForm());
+        else
+            card.Children.Add(new WrapPanel
+            {
+                ItemSpacing = 8, LineSpacing = 8,
+                Children =
+                {
+                    Button("Done", T("Done", "Erledigt"), () => _planner.SetDone(item, true), main: true),
+                    Button("CameUp", T("Something came up", "Da kam was dazwischen"), () => { _cameUp = true; Draw(); }),
+                    Button("NotNow", T("Not now", "Jetzt nicht"), _planner.NotNow),
+                },
+            });
+        var border = Card(card, border: "Edge", radius: 13);
+        (border.BorderThickness, border.Padding) = (new(2), new(18, 14));
+        return border;
+    }
+
+    private Control CameUpForm()
+    {
+        var what = new TextBox { Name = "What", PlaceholderText = T("What came up?", "Was kam dazwischen?") }.Say(T("What came up", "Was dazwischen kam"));
+        var where = new TextBox { Name = "Where", PlaceholderText = T("Where did you stop? So you find your way back", "Wo warst du gerade? Damit du zurückfindest") }.Say(T("Where you stopped", "Wo du warst"));
+        void Ok()
+        {
+            _cameUp = false;
+            _planner.SomethingCameUp(what.Text ?? "", where.Text ?? "");
+        }
+        foreach (var box in new[] { what, where })
+            box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Ok(); };
+        what.AttachedToVisualTree += (_, _) => what.Focus();
+        return Column(8, what, where, Row(8, Button("CameUpOk", "OK", Ok, main: true), Button("CameUpCancel", T("Cancel", "Abbrechen"), () => { _cameUp = false; Draw(); })));
+    }
+
+    private static string Below(Item item) => item.Number is { } n ? $"{Name(item.Kind)} {n}" : Name(item.Kind);
+
+    /// <summary>One item in a list, with what you can do with it.</summary>
+    private Control ItemRow(Item item, (string Name, string Text, Action Click)[] actions, bool check = true)
+    {
+        var row = new DockPanel();
+        if (check)
+        {
+            var done = new CheckBox { Name = "Check" + item.Id, IsChecked = item.Done, MinWidth = 28, VerticalAlignment = VerticalAlignment.Center }.Say(T($"Done: {item.Title}", $"Erledigt: {item.Title}"));
+            done.IsCheckedChanged += (_, _) => _planner.SetDone(item, done.IsChecked == true);
+            DockPanel.SetDock(done, Dock.Left);
+            row.Children.Add(done);
+        }
+        var sign = Sign(item.Kind);
+        sign.Margin = new(0, 0, 6, 0);
+        DockPanel.SetDock(sign, Dock.Left);
+        row.Children.Add(sign);
+        var buttons = Row(6);
+        foreach (var (name, text, click) in actions)
+        {
+            var button = Button(name + item.Id, text, click);
+            (button.MinHeight, button.FontSize, button.Padding) = (32, 14, new(10, 3));
+            buttons.Children.Add(button);
+        }
+        buttons.Margin = new(6, 0, 0, 0);
+        DockPanel.SetDock(buttons, Dock.Right);
+        row.Children.Add(buttons);
+        var hours = HoursChip(item);
+        hours.Margin = new(8, 0, 0, 0);
+        DockPanel.SetDock(hours, Dock.Right);
+        row.Children.Add(hours);
+
+        var title = Label(item.Title, 15.5, FontWeight.Medium, item.Done || item.Colleague is not null ? "Dim" : "Ink");
+        if (item.Done)
+            title.TextDecorations = TextDecorations.Strikethrough;
+        var below = item.Colleague is { } who ? T($"{Below(item)} · {who} has it", $"{Below(item)} · bei {who}") : Below(item);
+        var open = Plain("Open" + item.Id, Column(1, title, Label(below, 13, color: "Dim")), () => { _open = item; Draw(); }).Say(item.Title);
+        open.Padding = new(6, 3);
+        open.HorizontalAlignment = HorizontalAlignment.Stretch;
+        row.Children.Add(open);
+        var card = Card(row);
+        card.Padding = new(8, 4);
+        return card;
+    }
+
+    /// <summary>The hours of an item. A guess says so, and a click changes them.</summary>
+    private Button HoursChip(Item item)
+    {
+        var text = item.Guessed ? T($"guess {Hours(item.Hours)}", $"ca. {Hours(item.Hours)}") : Hours(item.Hours);
+        var chip = new Button
+        {
+            Name = "Hours" + item.Id, Content = text, FontSize = 14, MinHeight = 30, Padding = new(10, 2), CornerRadius = new(15), VerticalAlignment = VerticalAlignment.Center,
+        }.Say(T($"Hours of {item.Title}: {text}", $"Stunden für {item.Title}: {text}"));
+        if (item.Guessed)
+            chip.Paint(Avalonia.Controls.Button.ForegroundProperty, "Dim");
+        var flyout = new Flyout();
+        var choices = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, MaxWidth = 250 };
+        foreach (var h in new[] { .5, 1, 1.5, 2, 3, 4, 6, 8 })
+            choices.Children.Add(Button($"Set{item.Id}-{h * 10:0}", Hours(h), () => { flyout.Hide(); _planner.SetHours(item, h); }));
+        if (item.MyHours is not null)
+            choices.Children.Add(Button("Unset" + item.Id, item.BoardHours is null ? T("Back to the guess", "Zurück zur Schätzung") : T("Back to the board's hours", "Zurück zu den Stunden vom Board"), () => { flyout.Hide(); _planner.SetHours(item, null); }));
+        flyout.Content = choices;
+        chip.Flyout = flyout;
+        return chip;
+    }
+}

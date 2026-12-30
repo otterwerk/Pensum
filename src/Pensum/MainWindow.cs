@@ -1,0 +1,135 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Input;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Avalonia.Styling;
+using Pensum.Core;
+using static Pensum.Core.Texts;
+using static Pensum.Look;
+
+namespace Pensum;
+
+internal enum Tab { Day, Week, Backlog, Settings }
+
+/// <summary>One window with four pages. What changes in the plan is drawn anew.</summary>
+internal sealed partial class MainWindow : Window
+{
+    private readonly Planner _planner;
+    private readonly ContentControl _whole = new();
+    private Panel _page = new();
+    private StackPanel _tabs = new();
+    private Tab _tab = Tab.Day;
+    private Source _source = Source.Next;
+    private Item? _open;
+    private bool _cameUp;
+
+    public MainWindow(Planner planner)
+    {
+        _planner = planner;
+        Title = "Pensum";
+        (Width, Height, MinWidth, MinHeight) = (1140, 780, 760, 520);
+        Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Pensum/Assets/icon.png")));
+        var (bar, inside) = TitleBar.Add(this, _whole, new Panel());
+        bar.Paint(Border.BackgroundProperty, "Mist");
+        inside.Paint(Panel.BackgroundProperty, "Bg");
+        _planner.NewDay();
+        _planner.Changed += Draw;
+        KeyDown += (_, e) =>
+        {
+            if (e.Key == Key.Escape && (_open is not null || _cameUp))
+            {
+                (_open, _cameUp) = (null, false);
+                Draw();
+            }
+        };
+        Build();
+    }
+
+    /// <summary>Everything, after the language or the look changed.</summary>
+    private void Build()
+    {
+        Texts.Use(_planner.Plan.Language);
+        if (Application.Current is { } app)
+            app.RequestedThemeVariant = _planner.Plan.Look switch { "Light" => ThemeVariant.Light, "Dark" => ThemeVariant.Dark, _ => ThemeVariant.Default };
+
+        _tabs = Row(4);
+        var thought = new TextBox { Name = "Thought", PlaceholderText = T("What's on your mind?", "Was geht dir durch den Kopf?"), MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Right, Width = 340 }
+            .Say(T("New thought", "Neuer Gedanke"));
+        void Keep()
+        {
+            if (_planner.Think(thought.Text ?? "") is not null)
+                thought.Text = "";
+        }
+        thought.KeyDown += (_, e) => { if (e.Key == Key.Enter) Keep(); };
+        var save = Button("Keep", T("Save", "Merken"), Keep, main: true);
+
+        var brand = Row(9, new Mark(32), Heading("Pensum", 22));
+        brand.Margin = new(0, 0, 14, 0);
+        brand.VerticalAlignment = VerticalAlignment.Center;
+        var nav = new DockPanel { Margin = new(18, 9) };
+        DockPanel.SetDock(brand, Dock.Left);
+        DockPanel.SetDock(_tabs, Dock.Left);
+        DockPanel.SetDock(save, Dock.Right);
+        save.Margin = new(8, 0, 0, 0);
+        thought.Margin = new(16, 0, 0, 0);
+        nav.Children.AddRange([brand, _tabs, save, thought]);
+        var top = new Border { Child = nav }.Paint(Border.BackgroundProperty, "Mist");
+        DockPanel.SetDock(top, Dock.Top);
+        _page = new Panel();
+        _whole.Content = new DockPanel { Children = { top, _page } };
+        Draw();
+    }
+
+    internal void Go(Tab tab)
+    {
+        (_tab, _open, _cameUp) = (tab, null, false);
+        Draw();
+    }
+
+    private void Draw()
+    {
+        _tabs.Children.Clear();
+        foreach (var (tab, name) in new[] { (Tab.Day, T("Day", "Tag")), (Tab.Week, T("Week", "Woche")), (Tab.Backlog, "Backlog"), (Tab.Settings, T("Settings", "Einstellungen")) })
+        {
+            var count = tab switch
+            {
+                Tab.Day => _planner.Day.Count(i => !i.Done),
+                Tab.Week => _planner.Plan.Items.Count(i => i.Place != Place.Backlog && !i.Done),
+                Tab.Backlog => _planner.Plan.Items.Count(i => i.Place == Place.Backlog && !i.Done),
+                _ => 0,
+            };
+            var button = Button("Tab" + tab, count > 0 ? $"{name}  {count}" : name, () => Go(tab));
+            button.BorderThickness = new(0);
+            if (tab == _tab)
+            {
+                button.FontWeight = FontWeight.Medium;
+                button.Paint(Avalonia.Controls.Button.BackgroundProperty, "Bg");
+            }
+            else
+                button.Background = Brushes.Transparent;
+            _tabs.Children.Add(button);
+        }
+
+        // Keeps the place in a long list
+        var offsets = Scrolls(_page).Select(s => (s.Name, s.Offset)).ToList();
+        var view = _tab switch { Tab.Day => DayPage(), Tab.Week => WeekPage(), Tab.Backlog => BacklogPage(), _ => SettingsPage() };
+        _page.Children.Clear();
+        _page.Children.Add(view);
+        if (_open is not null && _planner.Find(_open.Id) is not null)
+            _page.Children.Add(Details(_open));
+        foreach (var scroll in Scrolls(_page))
+            if (offsets.FirstOrDefault(o => o.Name == scroll.Name) is { Name: not null } old)
+                scroll.Offset = old.Offset;
+    }
+
+    private static IEnumerable<ScrollViewer> Scrolls(Control root) => root switch
+    {
+        ScrollViewer s => [s],
+        Panel p => p.Children.SelectMany(Scrolls),
+        Border { Child: { } c } => Scrolls(c),
+        _ => [],
+    };
+
+    private static ScrollViewer Scroll(string name, Control content) => new() { Name = name, Content = content, HorizontalScrollBarVisibility = Avalonia.Controls.Primitives.ScrollBarVisibility.Disabled };
+}

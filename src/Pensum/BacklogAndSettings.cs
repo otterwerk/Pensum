@@ -1,0 +1,163 @@
+using Avalonia;
+using Avalonia.Controls;
+using Avalonia.Layout;
+using Avalonia.Media;
+using Pensum.Core;
+using static Pensum.Core.Texts;
+using static Pensum.Look;
+
+namespace Pensum;
+
+internal sealed partial class MainWindow
+{
+    private static (string Name, string About) ListName(Source source) => source switch
+    {
+        Source.Next => (T("What's next", "Was ansteht"), T("Ready to be picked up", "Bereit zum Angehen")),
+        Source.Mine => (T("My assigned items", "Mir zugewiesen"), T("Assigned to you", "Dir zugewiesen")),
+        Source.Reviews => (T("Reviews for me", "Reviews für mich"), T("Pull requests", "Pull Requests")),
+        _ => (T("My thoughts", "Meine Gedanken"), T("Only you see these", "Siehst nur du")),
+    };
+
+    private Control BacklogPage()
+    {
+        var lists = Column(4);
+        foreach (var source in Enum.GetValues<Source>())
+        {
+            var (name, about) = ListName(source);
+            var line = new DockPanel();
+            var count = Label(_planner.Backlog(source).Count().ToString(), color: "Dim");
+            DockPanel.SetDock(count, Dock.Right);
+            line.Children.AddRange([count, Column(1, Label(name, 15, FontWeight.Medium), Label(about, 13, color: "Dim"))]);
+            var button = Plain("List" + source, line, () => { _source = source; _open = null; Draw(); }).Say(name);
+            (button.HorizontalAlignment, button.HorizontalContentAlignment, button.Padding) = (HorizontalAlignment.Stretch, HorizontalAlignment.Stretch, new(12, 8));
+            if (source == _source)
+                button.Paint(Avalonia.Controls.Button.BackgroundProperty, "Bg");
+            lists.Children.Add(button);
+        }
+        var week = _planner.HoursThisWeek - _planner.PlannedThisWeek;
+        var summary = Column(6, Label(T("This week", "Diese Woche"), 14, color: "Dim"),
+            Label(week >= 0 ? T($"Room for {Hours(week)}", $"{Hours(week)} frei") : T($"{Hours(-week)} too much", $"{Hours(-week)} zu viel"), 18, FontWeight.Medium, week >= 0 ? "Ink" : "Over"),
+            new Meter([.. _planner.Plan.Items.Where(i => i.Place != Place.Backlog && !i.Done).Select(i => (i.Kind.ToString(), i.Hours))], _planner.HoursThisWeek));
+        summary.Margin = new(12, 18, 12, 0);
+        lists.Children.Add(summary);
+        var side = new Border { Width = 250, Padding = new(12, 14), Child = Scroll("Lists", lists) }.Paint(Border.BackgroundProperty, "Soft");
+
+        var rows = Column(7, Heading(ListName(_source).Name, 22));
+        var items = _planner.Backlog(_source).ToList();
+        string? group = null;
+        foreach (var item in items)
+        {
+            var name = item.Colleague is not null ? T("With colleagues", "Bei Kollegen")
+                : item.Priority is { } p ? T($"Priority {p}", $"Priorität {p}")
+                : _source is Source.Next or Source.Mine ? T("No priority", "Ohne Priorität") : null;
+            if (name != group && name is not null)
+                rows.Children.Add(Sub(group = name));
+            rows.Children.Add(ItemRow(item, item.Colleague is not null ? [] :
+                [("Today", T("Today", "Heute"), () => _planner.Move(item, Place.Today)), ("Week", T("This week", "Diese Woche"), () => _planner.Move(item, Place.Week))], check: false));
+        }
+        if (items.Count == 0)
+            rows.Children.Add(Label(T("This list is empty.", "Diese Liste ist leer."), color: "Dim"));
+        rows.Margin = new(24, 16, 24, 24);
+
+        DockPanel.SetDock(side, Dock.Left);
+        return new DockPanel { Children = { side, Scroll("Rows" + _source, rows) } };
+    }
+
+    /// <summary>Everything about one item, over the right side of the page.</summary>
+    private Control Details(Item item)
+    {
+        var close = Button("Close", "✕", () => { _open = null; Draw(); }).Say(T("Close", "Schließen"));
+        var head = new DockPanel();
+        DockPanel.SetDock(close, Dock.Right);
+        head.Children.AddRange([close, Row(10, Sign(item.Kind), Label(Below(item), 15, FontWeight.Medium))]);
+        var facts = new Grid { ColumnDefinitions = new("130,*"), RowSpacing = 9 };
+        void Fact(string name, string value)
+        {
+            facts.RowDefinitions.Add(new(GridLength.Auto));
+            var (left, right) = (Label(name, color: "Dim"), Label(value));
+            Grid.SetRow(left, facts.RowDefinitions.Count - 1);
+            Grid.SetRow(right, facts.RowDefinitions.Count - 1);
+            Grid.SetColumn(right, 1);
+            facts.Children.AddRange([left, right]);
+        }
+        if (item.Number is not null)
+        {
+            Fact(T("State", "Status"), item.State);
+            Fact(T("Priority", "Priorität"), item.Priority?.ToString() ?? T("Not set", "Nicht gesetzt"));
+            Fact(T("Assigned to", "Zugewiesen an"), item.Colleague ?? (item.Source == Source.Mine ? T("You", "Dir") : T("Nobody yet", "Noch niemandem")));
+        }
+        var content = Column(16, head, Heading(item.Title, 21), facts, Row(10, Label(T("Hours", "Stunden"), color: "Dim"), HoursChip(item)));
+        var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
+        if (item.Colleague is null)
+        {
+            if (item.Place != Place.Today)
+                actions.Children.Add(Button("DetailsToday", T("Today", "Heute"), () => { _open = null; _planner.Move(item, Place.Today); }, main: true));
+            if (item.Place != Place.Week)
+                actions.Children.Add(Button("DetailsWeek", T("This week", "Diese Woche"), () => { _open = null; _planner.Move(item, Place.Week); }));
+            if (item.Place != Place.Backlog)
+                actions.Children.Add(Button("DetailsBack", T("Back to the backlog", "Zurück ins Backlog"), () => { _open = null; _planner.Move(item, Place.Backlog); }));
+        }
+        content.Children.Add(actions);
+        var panel = new Border { Width = 440, HorizontalAlignment = HorizontalAlignment.Right, Padding = new(22, 14), BorderThickness = new(1, 0, 0, 0), BoxShadow = BoxShadows.Parse("-8 0 24 0 #30000000"), Child = Scroll("Details", content) };
+        return panel.Paint(Border.BackgroundProperty, "Bg").Paint(Border.BorderBrushProperty, "Line");
+    }
+
+    private Control SettingsPage()
+    {
+        var plan = _planner.Plan;
+        ComboBox Choose(string name, string label, int chosen, string[] choices, Action<int> set)
+        {
+            var box = new ComboBox { Name = name, ItemsSource = choices, SelectedIndex = chosen, MinWidth = 220 }.Say(label);
+            box.SelectionChanged += (_, _) => { set(box.SelectedIndex); _planner.Save(); Build(); };
+            return box;
+        }
+        Control Line(string title, string about, Control control)
+        {
+            var line = new DockPanel();
+            DockPanel.SetDock(control, Dock.Right);
+            line.Children.AddRange([control, Column(1, Label(title, 15, FontWeight.Medium), Label(about, 13, color: "Dim"))]);
+            return new Border { BorderThickness = new(0, 1, 0, 0), Padding = new(0, 11), Child = line }.Paint(Border.BorderBrushProperty, "Line");
+        }
+
+        var talks = new ToggleSwitch { Name = "Talks", IsChecked = plan.CalmillaTalks, OnContent = "", OffContent = "" }.Say(T("Let her talk", "Sie darf reden"));
+        talks.IsCheckedChanged += (_, _) => { plan.CalmillaTalks = talks.IsChecked == true; _planner.Save(); };
+
+        var column = Column(0,
+            Heading(T("Look and language", "Aussehen und Sprache"), 20),
+            Line(T("Light or dark", "Hell oder dunkel"), T("Dark is a quiet evening purple, not black", "Dunkel ist ein ruhiges Abendlila, kein Schwarz"),
+                Choose("LookChoice", T("Light or dark", "Hell oder dunkel"), plan.Look switch { "Light" => 1, "Dark" => 2, _ => 0 },
+                    [T("Like my computer", "Wie mein Computer"), T("Light", "Hell"), T("Dark", "Dunkel")], i => plan.Look = i switch { 1 => "Light", 2 => "Dark", _ => null })),
+            Line(T("Language", "Sprache"), T("Of everything in the app", "Von allem in der App"),
+                Choose("LanguageChoice", T("Language", "Sprache"), (int)plan.Language, [T("Like my computer", "Wie mein Computer"), "English", "Deutsch"], i => plan.Language = (Language)i)),
+            Line(T("Let Calmilla talk", "Calmilla darf reden"), T("One line at the top of Day and Week", "Ein Satz oben bei Tag und Woche"), talks));
+
+        var hours = Heading(T("Productive hours", "Produktive Stunden"), 20);
+        hours.Margin = new(0, 26, 0, 4);
+        column.Children.Add(hours);
+        column.Children.Add(Label(T("What is left for your own work, without meetings. Not the hours you clock in.", "Was neben Meetings für deine eigene Arbeit bleibt. Nicht die Stunden, die du stempelst."), color: "Dim"));
+        var week = new WrapPanel { ItemSpacing = 10, LineSpacing = 10, Margin = new(0, 12) };
+        for (var d = 0; d < 7; d++)
+        {
+            var day = d;
+            var name = DayName(new DateOnly(2024, 1, 1).AddDays(day));
+            var box = new NumericUpDown { Name = "Day" + day, Value = (decimal)plan.Productive[day], Minimum = 0, Maximum = 16, Increment = .5m, FormatString = "0.#", Width = 130 }.Say(name);
+            box.ValueChanged += (_, _) => { plan.Productive[day] = (double)(box.Value ?? 0); plan.Special.Remove(_planner.Today); _planner.Save(); };
+            week.Children.Add(Column(3, Label(name, 13, color: "Dim"), box));
+        }
+        column.Children.Add(week);
+        column.Children.Add(Label(T("These are sample items. Pensum can't read from Azure DevOps yet.", "Das sind Beispiele. Aus Azure DevOps lesen kann Pensum noch nicht."), color: "Dim"));
+        var made = new MadeByOtters(new UpdateLook("Pensum", T, () => UpdatePaint(), () => "", () => null)) { Margin = new(0, 30, 0, 0) };
+        column.Children.Add(made);
+        column.Margin = new(28, 22, 28, 30);
+        column.MaxWidth = 760;
+        column.HorizontalAlignment = HorizontalAlignment.Left;
+        column.Width = 700;
+        return Scroll("Settings", column);
+    }
+
+    private UpdateColors UpdatePaint()
+    {
+        IBrush B(string name) => this.TryFindResource(name, ActualThemeVariant, out var b) && b is IBrush brush ? brush : Brushes.Gray;
+        return new(B("Bg"), B("Ink"), B("Dim"), B("Line"), B("Soft"), B("Go"), B("GoOver"), Brushes.White, B("Accent"), B("Mist"), B("Line"), B("Ink"));
+    }
+}
