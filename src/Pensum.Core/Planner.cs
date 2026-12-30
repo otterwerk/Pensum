@@ -3,6 +3,9 @@ namespace Pensum.Core;
 /// <summary>What you wrote about an item that has left your plan, in case it comes back.</summary>
 public sealed record Kept(string Notes, List<Step> Steps);
 
+/// <summary>Which planning Calmilla offers on the first look of a day.</summary>
+public enum Ask { Nothing, Day, Week }
+
 /// <summary>Everything that is saved.</summary>
 public sealed class Plan
 {
@@ -53,6 +56,8 @@ public sealed class Plan
 
     /// <summary>Whether the week shows its days.</summary>
     public bool WeekDays { get; set; }
+    /// <summary>What Calmilla still wants to ask: to plan the day or the week.</summary>
+    public Ask Ask { get; set; }
     /// <summary>The connection to Azure DevOps, or null while you try the app with samples.</summary>
     public AzureSettings? Azure { get; set; }
 }
@@ -101,6 +106,9 @@ public sealed class Planner(Plan plan, TimeProvider clock)
             return false;
         // Not on the very first day of a plan, which has no yesterday.
         var before = Plan.Day != default;
+        // A new week is asked about once, on its first look. Any other new day, the day.
+        if (before)
+            Plan.Ask = Monday(Plan.Day) == Monday(Today) && Plan.Ask != Ask.Week ? Ask.Day : Ask.Week;
         Plan.Day = Today;
         Plan.Drop(i => i.Done);
         LeftOver = before ? Day.Count(i => i.Colleague is null) : 0;
@@ -114,6 +122,17 @@ public sealed class Planner(Plan plan, TimeProvider clock)
         Change();
         return true;
     }
+
+    private static DateOnly Monday(DateOnly date) => date.AddDays(-(((int)date.DayOfWeek + 6) % 7));
+
+    public void Asked()
+    {
+        Plan.Ask = Ask.Nothing;
+        Change();
+    }
+
+    /// <summary>The days from today to Friday, or today alone at the weekend.</summary>
+    public IEnumerable<DateOnly> DaysLeft => Enumerable.Range(0, Math.Max(1, 5 - ((int)Today.DayOfWeek + 6) % 7)).Select(d => Today.AddDays(d));
 
     public Item? Find(int id) => Plan.Items.Find(i => i.Id == id);
 
@@ -146,7 +165,7 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     public double RoomToday => HoursOn(Today) - PlannedToday;
 
     /// <summary>The productive hours from today to Friday.</summary>
-    public double HoursThisWeek => Enumerable.Range(0, Math.Max(1, 5 - ((int)Today.DayOfWeek + 6) % 7)).Sum(d => HoursOn(Today.AddDays(d)));
+    public double HoursThisWeek => DaysLeft.Sum(HoursOn);
     public double PlannedThisWeek => WeekWork.Sum(i => i.Hours);
 
     public void MoreHoursToday(double by)

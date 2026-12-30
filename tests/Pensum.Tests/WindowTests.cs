@@ -92,7 +92,7 @@ public sealed class WindowTests
         Click(w, "Undo");
         Assert.Null(item.Waiting);
 
-        Click(w, "WeekDays");
+        Click(w, "AsDays");
         var tomorrow = p.Today.AddDays(1);
         Click(w, "Open" + item.Id);
         Click(w, "Day" + (int)tomorrow.DayOfWeek + "x");
@@ -151,15 +151,16 @@ public sealed class WindowTests
     [Fact]
     public Task Focus_mode_dims_everything_but_the_item_and_Calmilla_works_along() => On((w, p) =>
     {
-        Assert.DoesNotContain("Your notes", Words(w));
+        // Outside focus mode the card has your notes too.
+        Assert.Contains("Your notes", Words(w));
         Assert.Empty(Faint(w));
-        double CardTop() => Find<Border>(w, "Focus").TranslatePoint(default, w)!.Value.Y;
+        double CardWidth() => Find<Border>(w, "Focus").Bounds.Width;
         Dispatcher.UIThread.RunJobs();
-        var before = CardTop();
+        var before = CardWidth();
         Click(w, "FocusMode");
         Dispatcher.UIThread.RunJobs();
-        // The top bar and the header shrink, so the item starts much higher.
-        Assert.True(CardTop() < before - 100, $"{before} -> {CardTop()}");
+        // The side column goes, so the item has the whole window.
+        Assert.True(CardWidth() > before + 250, $"{before} -> {CardWidth()}");
         Assert.Contains("Your notes", Words(w));
         Assert.Contains(Calmilla.Focus(), Words(w));
         var otter = Find<Image>(w, "Calmilla");
@@ -168,7 +169,7 @@ public sealed class WindowTests
         // No lists and no numbers: only the item and Calmilla.
         var shown = Words(w);
         foreach (var gone in new[] { "After that", "Next in your week", "planned of", "Plan my day" })
-            Assert.DoesNotContain(shown, t => t.Contains(gone));
+            Assert.False(shown.Any(t => t.Contains(gone)), gone + ": " + string.Join(" | ", shown));
         Assert.All(Faint(w), c => Assert.Equal(.2, c.Opacity, 3));
         Assert.DoesNotContain(Faint(w), c => c == Find<Border>(w, "Focus") || c.IsVisualAncestorOf(Find<Border>(w, "Focus")) || c.IsVisualAncestorOf(Find<Image>(w, "Calmilla")));
         Shot(w, "focus");
@@ -209,7 +210,7 @@ public sealed class WindowTests
         w.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
         Dispatcher.UIThread.RunJobs();
         Assert.Empty(Faint(w));
-        Assert.DoesNotContain("Your notes", Words(w));
+        Assert.Contains("Next in your week", Words(w));
     });
 
     private static List<Control> Faint(Window w, bool all = false) =>
@@ -368,6 +369,44 @@ public sealed class WindowTests
         w.Go(Tab.Day);
         Dispatcher.UIThread.RunJobs();
         Assert.DoesNotContain(w.GetVisualDescendants().OfType<Control>(), c => c.Name == "Says");
+    });
+
+    [Fact]
+    public Task Calmilla_asks_to_plan_a_new_day_and_a_new_week() => On((w, p) =>
+    {
+        // Samples are made for today, so nothing is asked.
+        Assert.DoesNotContain(w.GetVisualDescendants().OfType<Control>(), c => c.Name == "Ask");
+        p.Plan.Day = p.Today.AddDays(-1);
+        p.NewDay();
+        Assert.Equal(Core.Ask.Day, p.Plan.Ask);
+        Assert.NotNull(Find<Border>(w, "Ask"));
+        Shot(w, "ask-day");
+        var first = p.Now!;
+        Click(w, "LeaveOut" + first.Id);
+        Assert.Equal(Place.Week, first.Place);
+        Click(w, "AskGo");
+        Assert.Equal(Core.Ask.Nothing, p.Plan.Ask);
+        Assert.DoesNotContain(w.GetVisualDescendants().OfType<Control>(), c => c.Name == "Ask");
+
+        p.Plan.Day = p.Today.AddDays(-7);
+        p.NewDay();
+        Assert.Equal(Core.Ask.Week, p.Plan.Ask);
+        Shot(w, "ask-week");
+        var proposed = Planning.ForWeek(p);
+        Assert.NotEmpty(proposed);
+        Click(w, "AskGo");
+        Assert.All(proposed, x => Assert.True(x.Item.On == x.Day || x.Item.Place == Place.Today));
+        Assert.Contains("This week", Words(w));
+    });
+
+    [Fact]
+    public Task Escape_or_not_now_sends_her_away_until_tomorrow() => On((w, p) =>
+    {
+        p.Plan.Day = p.Today.AddDays(-1);
+        p.NewDay();
+        Click(w, "AskLater");
+        Assert.Equal(Core.Ask.Nothing, p.Plan.Ask);
+        Assert.False(p.NewDay());
     });
 
     [Fact]

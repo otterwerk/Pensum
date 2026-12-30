@@ -149,7 +149,7 @@ internal sealed partial class MainWindow
         {
             var days = new WrapPanel { ItemSpacing = 6, LineSpacing = 6 };
             days.Children.Add(Button("DayAny", T("Any day", "Irgendwann"), () => _planner.SetDay(item, null), main: item.On is null));
-            foreach (var day in DaysLeftThisWeek().Skip(1))
+            foreach (var day in _planner.DaysLeft.Skip(1))
             {
                 var date = day;
                 days.Children.Add(Button("Day" + (int)day.DayOfWeek + "x", DayName(day), () => _planner.SetDay(item, date), main: item.On == day));

@@ -32,8 +32,6 @@ internal static class Look
         ["Edge"] = ("#8A78C6", "#9283CC"),
         ["Stopped"] = ("#FFF3DD", "#3B3327"),
         ["Mist"] = ("#E8E2F5", "#2F2947"),
-        ["Wave"] = ("#D5CBEC", "#443B66"),
-        ["Glow"] = ("#00FFFFFF", "#668F80C7"),
         ["Over"] = ("#B4533C", "#FF9C86"),
         ["Story"] = ("#0A8FBD", "#6CC4E0"),
         ["Bug"] = ("#C4293B", "#F0808C"),

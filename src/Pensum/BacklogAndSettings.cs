@@ -142,7 +142,8 @@ internal sealed partial class MainWindow
         content.Children.Add(actions);
         content.Children.AddRange(MoreActions(item));
         content.Children.AddRange(AzureActions(item));
-        content.Children.AddRange(YourOwn(item, "Details"));
+        var (steps, notes) = YourOwn(item, "Details");
+        content.Children.AddRange([steps, notes]);
         foreach (var (name, value) in item.Fields)
             Fact(name, value);
         content.Children.AddRange(FromAzure(item));

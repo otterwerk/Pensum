@@ -29,22 +29,6 @@ internal sealed class Mark : Control
     }
 }
 
-/// <summary>Two soft waves at the lower edge of the header.</summary>
-internal sealed class Wave : Control
-{
-    public static readonly StyledProperty<IBrush?> BackProperty = AvaloniaProperty.Register<Wave, IBrush?>("Back");
-    public static readonly StyledProperty<IBrush?> FrontProperty = AvaloniaProperty.Register<Wave, IBrush?>("Front");
-
-    static Wave() => AffectsRender<Wave>(BackProperty, FrontProperty);
-
-    public override void Render(DrawingContext context)
-    {
-        using var scale = context.PushTransform(Matrix.CreateScale(Bounds.Width / 1200, Bounds.Height / 34));
-        context.DrawGeometry(GetValue(BackProperty), null, Geometry.Parse("M0 14C150 0 250 0 400 12S700 26 850 12S1100 2 1200 12V34H0Z"));
-        context.DrawGeometry(GetValue(FrontProperty), null, Geometry.Parse("M0 24C180 12 320 14 500 24S820 34 980 22S1140 18 1200 22V35H0Z"));
-    }
-}
-
 /// <summary>How full the day or week is: one piece for each item, and what is left.</summary>
 internal sealed class Meter : Control
 {

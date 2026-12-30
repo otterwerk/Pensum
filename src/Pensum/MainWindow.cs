@@ -32,8 +32,6 @@ internal sealed partial class MainWindow : Window
     private Item? _open;
     private bool _cameUp;
     private bool _focus;
-    private Border _nav = new();
-    private LayoutTransformControl _navSize = new();
     private string _what = "", _where = "";
 
     public MainWindow(Planner planner, Connection? connection = null, Updates? updates = null)
@@ -44,9 +42,7 @@ internal sealed partial class MainWindow : Window
         Title = "Pensum";
         (Width, Height, MinWidth, MinHeight) = (1140, 780, 760, 520);
         Icon = new WindowIcon(Avalonia.Platform.AssetLoader.Open(new Uri("avares://Pensum/Assets/icon.png")));
-        var (bar, inside) = TitleBar.Add(this, _whole, new Panel());
-        bar.Paint(Border.BackgroundProperty, "Mist");
-        inside.Paint(Panel.BackgroundProperty, "Bg");
+        FrameWindow();
         FollowDrags();
         _planner.NewDay();
         _planner.Changed += Draw;
@@ -57,6 +53,8 @@ internal sealed partial class MainWindow : Window
             // What is open closes first, and only then does focus mode end.
             if (_open is not null || _cameUp || _help != Help.None)
                 (_open, _cameUp, _help) = (null, false, Help.None);
+            else if (_planner.Plan.Ask != Core.Ask.Nothing)
+                _planner.Asked();
             else if (_focus && _tab == Tab.Day)
                 _focus = false;
             else
@@ -74,41 +72,9 @@ internal sealed partial class MainWindow : Window
         if (Application.Current is { } app)
             app.RequestedThemeVariant = _planner.Plan.Look switch { "Light" => ThemeVariant.Light, "Dark" => ThemeVariant.Dark, _ => ThemeVariant.Default };
 
-        _tabs = Row(4);
-        var thought = new TextBox { Name = "Thought", PlaceholderText = T("What's on your mind?", "Was geht dir durch den Kopf?"), MaxWidth = 420, HorizontalAlignment = HorizontalAlignment.Right, Width = 340 }
-            .Say(T("New thought", "Neuer Gedanke"));
-        void Keep()
-        {
-            if (_planner.Think(thought.Text ?? "") is not null)
-                thought.Text = "";
-        }
-        thought.KeyDown += (_, e) => { if (e.Key == Key.Enter) Keep(); };
-        var save = Button("Keep", T("Save", "Merken"), Keep, main: true);
-
-        var brand = Row(9, new Mark(32), Heading("Pensum", 22));
-        brand.Margin = new(0, 0, 14, 0);
-        brand.VerticalAlignment = VerticalAlignment.Center;
-        var nav = new DockPanel { Margin = new(18, 9) };
-        DockPanel.SetDock(brand, Dock.Left);
-        DockPanel.SetDock(_tabs, Dock.Left);
-        DockPanel.SetDock(save, Dock.Right);
-        save.Margin = new(8, 0, 0, 0);
-        thought.Margin = new(16, 0, 0, 0);
-        nav.Children.AddRange([brand, _tabs, save]);
-        _updateLine = null;
-        _whatsNew = null;
-        if (_updates is not null)
-        {
-            _updateLine = new(_updates, NewVersions(), PlacementMode.BottomEdgeAlignedRight) { Margin = new(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
-            DockPanel.SetDock(_updateLine, Dock.Right);
-            nav.Children.Add(_updateLine);
-        }
-        nav.Children.Add(thought);
-        _navSize = new() { Child = nav };
-        _nav = new Border { Child = _navSize }.Paint(Border.BackgroundProperty, "Mist");
-        DockPanel.SetDock(_nav, Dock.Top);
+        _bar.Child = TopBar();
         _page = new Panel();
-        var whole = new Panel { Children = { new DockPanel { Children = { _nav, _page } } } };
+        var whole = new Panel { Children = { _page } };
         if (_updates is not null)
             whole.Children.Add(_whatsNew = new(_updates, NewVersions()));
         _whole.Content = whole;
@@ -125,36 +91,39 @@ internal sealed partial class MainWindow : Window
     private void Draw()
     {
         _tabs.Children.Clear();
-        foreach (var (tab, name) in new[] { (Tab.Day, T("Day", "Tag")), (Tab.Week, T("Week", "Woche")), (Tab.Backlog, "Backlog"), (Tab.Settings, T("Settings", "Einstellungen")) })
+        foreach (var (tab, name) in new[] { (Tab.Day, T("Day", "Tag")), (Tab.Week, T("Week", "Woche")), (Tab.Backlog, "Backlog") })
         {
             var count = tab switch
             {
                 Tab.Day => _planner.Day.Count(i => !i.Done && i.Colleague is null),
                 Tab.Week => _planner.Plan.Items.Count(i => i.Place != Place.Backlog && !i.Done),
-                Tab.Backlog => _planner.Plan.Items.Count(i => i.Place == Place.Backlog && !i.Done),
-                _ => 0,
+                _ => _planner.Plan.Items.Count(i => i.Place == Place.Backlog && !i.Done),
             };
-            var button = Button("Tab" + tab, count > 0 ? $"{name}  {count}" : name, () => Go(tab));
-            button.BorderThickness = new(0);
+            var words = Row(6, new TextBlock { Text = name });
+            if (count > 0)
+                words.Children.Add(new TextBlock { Text = count.ToString() }.Paint(TextBlock.ForegroundProperty, "Dim"));
+            var button = Button("Tab" + tab, words, () => Go(tab));
+            (button.MinHeight, button.Padding) = (32, new(11, 3));
             if (tab == _tab)
             {
-                button.FontWeight = FontWeight.Medium;
+                button.FontWeight = FontWeight.SemiBold;
                 button.Paint(Avalonia.Controls.Button.BackgroundProperty, "Bg");
             }
             else
-                button.Background = Brushes.Transparent;
+                (button.Background, button.BorderBrush) = (Brushes.Transparent, Brushes.Transparent);
             // Dragged onto a tab, an item moves to that page.
-            if (tab is not Tab.Settings)
-                Zone(button, i => _planner.Move(i, tab switch { Tab.Day => Place.Today, Tab.Week => Place.Week, _ => Place.Backlog }));
+            Zone(button, i => _planner.Move(i, tab switch { Tab.Day => Place.Today, Tab.Week => Place.Week, _ => Place.Backlog }));
             _tabs.Children.Add(button);
         }
 
         // Nothing to focus on ends focus mode.
         _focus &= _planner.Now is not null;
-        _nav.Classes.Set("dim", Focused);
-        // And smaller, which leaves the item more room.
-        if (Focused != _navSize.LayoutTransform is ScaleTransform)
-            _navSize.LayoutTransform = Focused ? new ScaleTransform(.75, .75) : null;
+        // The bar steps back until you point at it.
+        (_bar.Child as Control)?.Classes.Set("dim", Focused);
+        if (_tab == Tab.Settings)
+            _cog.Paint(Avalonia.Controls.Button.BackgroundProperty, "Bg");
+        else
+            _cog.Background = Brushes.Transparent;
 
         // Where you are typing stays where you are typing.
         var typing = FocusManager?.GetFocusedElement() as TextBox;
@@ -177,6 +146,8 @@ internal sealed partial class MainWindow : Window
         _deck?.Refresh();
         if (!_planner.Plan.Welcomed)
             _page.Children.Add(Welcome());
+        else if (Asking() is { } ask)
+            _page.Children.Add(ask);
         if (_open is not null && _planner.Find(_open.Id) is not null)
             _page.Children.Add(Details(_open));
         foreach (var scroll in Scrolls(_page))
