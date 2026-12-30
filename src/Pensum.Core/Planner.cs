@@ -14,6 +14,8 @@ public sealed class Plan
     /// <summary>"Light", "Dark" or null to follow the computer.</summary>
     public string? Look { get; set; }
     public bool CalmillaTalks { get; set; } = true;
+    /// <summary>The connection to Azure DevOps, or null while you try the app with samples.</summary>
+    public AzureSettings? Azure { get; set; }
 }
 
 /// <summary>What you can do with your plan.</summary>
@@ -49,7 +51,7 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     public IEnumerable<Item> LaterThisWeek => Plan.Items.Where(i => i.Place == Place.Week && !i.Done);
 
     /// <summary>One list of the backlog: what is free or yours first, by priority, then what colleagues have.</summary>
-    public IEnumerable<Item> Backlog(Source source) => Plan.Items.Where(i => i.Source == source && i.Place == Place.Backlog && !i.Done)
+    public IEnumerable<Item> Backlog(string list) => Plan.Items.Where(i => i.InLists.Contains(list) && i.Place == Place.Backlog && !i.Done)
         .OrderBy(i => i.Colleague is not null).ThenBy(i => i.Priority ?? 9);
 
     public double HoursOn(DateOnly date) => Plan.Special.TryGetValue(date, out var h) ? h : Plan.Productive[((int)date.DayOfWeek + 6) % 7];
@@ -108,7 +110,7 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     {
         if (string.IsNullOrWhiteSpace(text))
             return null;
-        var item = new Item { Id = NextId(), Kind = Kind.Thought, Source = Source.Thoughts, Title = text.Trim(), Place = place };
+        var item = new Item { Id = NextId(), Kind = Kind.Thought, InLists = [Lists.Thoughts], Title = text.Trim(), Place = place };
         Plan.Items.Add(item);
         Change();
         return item;
@@ -136,6 +138,11 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     }
 
     public void Save() => Change();
+
+    /// <summary>The backlog lists in the order they are shown.</summary>
+    public IEnumerable<string> ShownLists => Plan.Azure is { } azure
+        ? [.. azure.Queries.Select(q => q.Id), Lists.Mine, Lists.Reviews, Lists.Thoughts]
+        : [Lists.Next, Lists.Mine, Lists.Reviews, Lists.Thoughts];
 
     private int NextId() => Plan.Items.Count == 0 ? 1 : Plan.Items.Max(i => i.Id) + 1;
 }

@@ -13,6 +13,8 @@ public static class Calmilla
             return ("glad", T("That's it for today. The rest will keep.", "Das war's für heute. Der Rest läuft nicht weg."));
         if (p.RoomToday < 0)
             return ("breathe", T($"That's {Hours(-p.RoomToday)} more than fits today. Shall we see what can wait?", $"Das sind {Hours(-p.RoomToday)} mehr, als heute reinpasst. Schauen wir, was warten kann?"));
+        if (p.Plan.Items.FirstOrDefault(i => i.Place == Place.Today && !i.Done && i.Colleague is not null) is { } taken)
+            return ("keeps", T($"{taken.Colleague} has “{taken.Title}” now. You can let it go.", $"„{taken.Title}“ liegt jetzt bei {taken.Colleague}. Du kannst loslassen."));
         if (p.Now is { CameUp: true })
             return ("keeps", T("Go ahead. I'll remember where you stopped.", "Geh ruhig. Ich merk mir, wo du warst."));
         if (p.Now is { StoppedAt: not null })

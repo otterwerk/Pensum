@@ -95,7 +95,7 @@ public sealed class WindowTests
     {
         Find<TextBox>(w, "Thought").Text = "Water the plant";
         Click(w, "Keep");
-        Assert.Contains(p.Backlog(Source.Thoughts), i => i.Title == "Water the plant");
+        Assert.Contains(p.Backlog(Lists.Thoughts), i => i.Title == "Water the plant");
         Assert.Equal("", Find<TextBox>(w, "Thought").Text);
     });
 
@@ -109,11 +109,11 @@ public sealed class WindowTests
         Assert.Equal(Place.Today, later.Place);
         w.Go(Tab.Backlog);
         Shot(w, "backlog");
-        var bug = p.Backlog(Source.Next).First();
+        var bug = p.Backlog(Lists.Next).First();
         Click(w, "Week" + bug.Id);
         Assert.Equal(Place.Week, bug.Place);
-        Click(w, "ListMine");
-        var mine = p.Backlog(Source.Mine).First();
+        Click(w, "Listmine");
+        var mine = p.Backlog(Lists.Mine).First();
         Click(w, "Open" + mine.Id);
         Shot(w, "details");
         Click(w, "DetailsToday");
@@ -132,10 +132,49 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task You_connect_and_add_a_query_in_the_settings() => Session.Dispatch(async () =>
+    {
+        var at = new DateTime(2026, 12, 30, 9, 0, 0);
+        var clock = new FixedClock(at);
+        var planner = new Planner(Samples.Plan(DateOnly.FromDateTime(at), Language.English), clock);
+        var window = new MainWindow(planner, new Connection(planner, new MemoryTokens(), new(new FakeAzure()), clock));
+        window.Show();
+        window.Go(Tab.Settings);
+        Shot(window, "connect");
+        Find<TextBox>(window, "Organization").Text = "contoso";
+        Find<TextBox>(window, "Token").Text = "good";
+        Click(window, "Connect");
+        await Until(() => planner.Plan.Azure is not null && planner.Plan.Items.Any(i => i.Number == 3));
+        await Until(() => window.GetVisualDescendants().OfType<TextBox>().Any(t => t.Name == "Query"));
+        Find<TextBox>(window, "Query").Text = FakeAzure.Address;
+        Click(window, "AddQuery");
+        await Until(() => planner.Plan.Items.Any(i => i.Number == 1));
+        Shot(window, "connected");
+        window.Go(Tab.Backlog);
+        Shot(window, "azure-backlog");
+        var bug = planner.Plan.Items.First(i => i.Number == 1);
+        Click(window, "Open" + bug.Id);
+        await Until(() => Words(window).Contains("Seen it too"));
+        Shot(window, "azure-details");
+        window.Close();
+        return true;
+    }, CancellationToken.None);
+
+    private static async Task Until(Func<bool> done)
+    {
+        for (var i = 0; i < 200 && !done(); i++)
+        {
+            await Task.Delay(20);
+            Dispatcher.UIThread.RunJobs();
+        }
+        Assert.True(done());
+    }
+
+    [Fact]
     public Task German_leaves_nothing_in_English() => On((w, p) =>
     {
         // The same in both languages
-        string[] same = ["Pensum", "Backlog", "Bug", "Review", "Reviews", "OK", "Pull Requests", "English", "Deutsch"];
+        string[] same = ["Pensum", "Backlog", "Bug", "Review", "Reviews", "OK", "Pull Requests", "English", "Deutsch", "Azure DevOps", "https://dev.azure.com/…"];
         List<string> english = [], german = [];
         foreach (var (language, words) in new[] { (Language.English, english), (Language.German, german) })
         {

@@ -103,7 +103,7 @@ public sealed class PlannerTests
     [Fact]
     public void A_backlog_list_has_colleagues_last_and_priority_first()
     {
-        var next = Sample().Planner.Backlog(Source.Next).ToList();
+        var next = Sample().Planner.Backlog(Lists.Next).ToList();
         Assert.Equal(1, next[0].Priority);
         Assert.NotNull(next[^1].Colleague);
     }

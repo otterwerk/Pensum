@@ -1,0 +1,163 @@
+using System.Net;
+using System.Text.Json.Nodes;
+using System.Text.RegularExpressions;
+
+namespace Pensum.Core;
+
+/// <summary>What one look into Azure DevOps found.</summary>
+public sealed class Found
+{
+    public Dictionary<(bool Review, int Number), Item> Items { get; } = [];
+    public Dictionary<string, string> NumberFields { get; set; } = [];
+    /// <summary>Lists that could not be read, with why. Their items stay as they were.</summary>
+    public Dictionary<string, AzureProblem> Failed { get; } = [];
+}
+
+public static partial class Sync
+{
+    private static readonly string[] Finished = ["Closed", "Done", "Removed"];
+
+    /// <summary>Asks for everything. <paramref name="planned"/> are items of your plan that are asked for even when no list has them.</summary>
+    public static async Task<Found> Read(AzureClient azure, AzureSettings settings, IReadOnlyCollection<int> planned)
+    {
+        var found = new Found { NumberFields = await azure.NumberFields() };
+        Dictionary<int, List<string>> lists = [];
+        void In(IEnumerable<int> numbers, string list)
+        {
+            foreach (var number in numbers)
+                (lists.TryGetValue(number, out var l) ? l : lists[number] = []).Add(list);
+        }
+        // One query that fails, because it was deleted or changed, must not take the others with it.
+        async Task Try(string list, Func<Task> read)
+        {
+            try { await read(); }
+            catch (AzureException e) when (e.Problem is AzureProblem.NotFound or AzureProblem.NotAllowed or AzureProblem.Other)
+            {
+                found.Failed[list] = e.Problem;
+            }
+        }
+        foreach (var query in settings.Queries)
+            await Try(query.Id, async () => In(await azure.Run(query), query.Id));
+        await Try(Lists.Mine, async () => In(await azure.AssignedToMe(), Lists.Mine));
+
+        foreach (var node in await azure.Items([.. lists.Keys.Union(planned)]))
+        {
+            var item = Read(node, settings);
+            item.InLists = lists.GetValueOrDefault(item.Number!.Value) ?? [];
+            found.Items[(false, item.Number!.Value)] = item;
+        }
+
+        await Try(Lists.Reviews, async () =>
+        {
+            foreach (var project in await azure.Projects())
+                foreach (var (number, title, _, repository, description) in await azure.Reviews(project, settings.Me))
+                    found.Items[(true, number)] = new()
+                    {
+                        Kind = Kind.Review, Number = number, Title = title, Project = project, InLists = [Lists.Reviews], State = "Active",
+                        Description = description, Fields = new() { ["Repository"] = repository },
+                        Link = $"https://dev.azure.com/{settings.Organization}/{Uri.EscapeDataString(project)}/_git/{Uri.EscapeDataString(repository)}/pullrequest/{number}",
+                    };
+        });
+        return found;
+    }
+
+    private static Item Read(JsonNode node, AzureSettings settings)
+    {
+        var fields = node["fields"]!.AsObject();
+        string Text(string name) => fields[name]?.ToString() ?? "";
+        var type = Text("System.WorkItemType");
+        var number = (int)node["id"]!;
+        var project = Text("System.TeamProject");
+        var who = fields["System.AssignedTo"] as JsonObject;
+        var mine = who?["id"]?.ToString() == settings.Me;
+        var item = new Item
+        {
+            Number = number,
+            Type = type,
+            Project = project,
+            Title = Text("System.Title"),
+            State = Text("System.State"),
+            Kind = type switch
+            {
+                "User Story" or "Product Backlog Item" or "Requirement" => Kind.Story,
+                "Bug" or "Issue" => Kind.Bug,
+                "Task" => Kind.Task,
+                "Test Case" => Kind.TestCase,
+                _ => Kind.Other,
+            },
+            Priority = double.TryParse(Text("Microsoft.VSTS.Common.Priority"), System.Globalization.CultureInfo.InvariantCulture, out var p) ? (int)p : null,
+            Mine = mine,
+            Colleague = who is null || mine ? null : who["displayName"]?.ToString(),
+            Description = Plain(Text("System.Description") is { Length: > 0 } d ? d : Text("Microsoft.VSTS.TCM.ReproSteps")),
+            Link = $"https://dev.azure.com/{settings.Organization}/{Uri.EscapeDataString(project)}/_workitems/edit/{number}",
+        };
+        foreach (var (name, label) in new[] { ("System.AreaPath", "Area"), ("System.IterationPath", "Iteration"), ("System.Tags", "Tags"), ("System.Reason", "Reason") })
+            if (Text(name).Length > 0)
+                item.Fields[label] = Text(name);
+        foreach (var (name, value) in fields)
+        {
+            if (value is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number)
+                item.Numbers[name] = v.GetValue<double>();
+            // Fields a company added itself
+            else if (name.StartsWith("Custom.", StringComparison.Ordinal) && value is not null)
+                item.Fields[name[7..]] = Plain(value is JsonObject o ? o["displayName"]?.ToString() ?? "" : value.ToString());
+        }
+        item.BoardHours = Hours(item, settings);
+        return item;
+    }
+
+    /// <summary>The hours from the field chosen for the project, or from the usual ones.</summary>
+    public static double? Hours(Item item, AzureSettings settings)
+    {
+        string[] names = settings.HoursFields.TryGetValue(item.Project, out var chosen) ? [chosen] : AzureSettings.UsualHoursFields;
+        foreach (var name in names)
+            if (item.Numbers.TryGetValue(name, out var hours) && hours > 0)
+                return hours;
+        return null;
+    }
+
+    /// <summary>Puts what was found into the plan. Where an item is, your hours and your notes stay.</summary>
+    public static void Apply(Planner planner, Found found)
+    {
+        var plan = planner.Plan;
+        plan.Azure!.NumberFields = found.NumberFields;
+        // Samples go with the first real items. Your own thoughts stay.
+        plan.Items.RemoveAll(i => i.Sample);
+        var known = plan.Items.Where(i => i.Kind != Kind.Thought && i.Number is not null).ToDictionary(i => (i.Kind == Kind.Review, i.Number!.Value));
+        var next = plan.Items.Count == 0 ? 1 : plan.Items.Max(i => i.Id) + 1;
+        foreach (var (key, fresh) in found.Items)
+        {
+            if (!known.Remove(key, out var item))
+            {
+                if (Finished.Contains(fresh.State) || fresh.InLists.Count == 0)
+                    continue;
+                fresh.Id = next++;
+                plan.Items.Add(fresh);
+                continue;
+            }
+            fresh.InLists.AddRange(item.InLists.Where(found.Failed.ContainsKey).Except(fresh.InLists));
+            (item.InLists, item.Title, item.State, item.Type, item.Kind, item.Project, item.Link) = (fresh.InLists, fresh.Title, fresh.State, fresh.Type, fresh.Kind, fresh.Project, fresh.Link);
+            (item.Priority, item.Mine, item.Colleague, item.Description, item.Fields, item.Numbers, item.BoardHours) = (fresh.Priority, fresh.Mine, fresh.Colleague, fresh.Description, fresh.Fields, fresh.Numbers, fresh.BoardHours);
+            item.Gone = fresh.InLists.Count == 0;
+            if (Finished.Contains(item.State) && item.Place != Place.Backlog)
+                item.Done = true;
+        }
+        // Not found any more
+        foreach (var (key, item) in known)
+        {
+            if (item.InLists.Any(found.Failed.ContainsKey) || (key.Item1 && found.Failed.ContainsKey(Lists.Reviews)))
+                continue;
+            item.InLists = [];
+            item.Gone = true;
+        }
+        plan.Items.RemoveAll(i => i.Kind != Kind.Thought && i.InLists.Count == 0 && i.Place == Place.Backlog);
+        planner.Save();
+    }
+
+    [GeneratedRegex(@"<(br|/p|/div|/li|/h\d|/tr)\b[^>]*>", RegexOptions.IgnoreCase)] private static partial Regex Break();
+    [GeneratedRegex(@"<[^>]*>")] private static partial Regex Tag();
+    [GeneratedRegex(@"\n\s*\n\s*")] private static partial Regex Gaps();
+
+    /// <summary>The words of a description or comment, without its HTML.</summary>
+    public static string Plain(string html) => Gaps().Replace(WebUtility.HtmlDecode(Tag().Replace(Break().Replace(html, "\n"), "")).Replace('\u00a0', ' '), "\n\n").Trim();
+}

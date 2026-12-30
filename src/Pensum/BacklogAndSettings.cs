@@ -10,27 +10,30 @@ namespace Pensum;
 
 internal sealed partial class MainWindow
 {
-    private static (string Name, string About) ListName(Source source) => source switch
+    private (string Name, string About) ListName(string list) => list switch
     {
-        Source.Next => (T("What's next", "Was ansteht"), T("Ready to be picked up", "Bereit zum Angehen")),
-        Source.Mine => (T("My assigned items", "Mir zugewiesen"), T("Assigned to you", "Dir zugewiesen")),
-        Source.Reviews => (T("Reviews for me", "Reviews für mich"), T("Pull requests", "Pull Requests")),
-        _ => (T("My thoughts", "Meine Gedanken"), T("Only you see these", "Siehst nur du")),
+        Lists.Next => (T("What's next", "Was ansteht"), T("Ready to be picked up", "Bereit zum Angehen")),
+        Lists.Mine => (T("My assigned items", "Mir zugewiesen"), T("Assigned to you", "Dir zugewiesen")),
+        Lists.Reviews => (T("Reviews for me", "Reviews für mich"), T("Pull requests", "Pull Requests")),
+        Lists.Thoughts => (T("My thoughts", "Meine Gedanken"), T("Only you see these", "Siehst nur du")),
+        _ => _planner.Plan.Azure?.Queries.Find(q => q.Id == list) is { } query ? (query.Name, query.Project) : (list, ""),
     };
 
     private Control BacklogPage()
     {
         var lists = Column(4);
-        foreach (var source in Enum.GetValues<Source>())
+        if (!_planner.ShownLists.Contains(_list))
+            _list = _planner.ShownLists.First();
+        foreach (var source in _planner.ShownLists)
         {
             var (name, about) = ListName(source);
             var line = new DockPanel();
             var count = Label(_planner.Backlog(source).Count().ToString(), color: "Dim");
             DockPanel.SetDock(count, Dock.Right);
             line.Children.AddRange([count, Column(1, Label(name, 15, FontWeight.Medium), Label(about, 13, color: "Dim"))]);
-            var button = Plain("List" + source, line, () => { _source = source; _open = null; Draw(); }).Say(name);
+            var button = Plain("List" + source, line, () => { _list = source; _open = null; Draw(); }).Say(name);
             (button.HorizontalAlignment, button.HorizontalContentAlignment, button.Padding) = (HorizontalAlignment.Stretch, HorizontalAlignment.Stretch, new(12, 8));
-            if (source == _source)
+            if (source == _list)
                 button.Paint(Avalonia.Controls.Button.BackgroundProperty, "Bg");
             lists.Children.Add(button);
         }
@@ -42,14 +45,14 @@ internal sealed partial class MainWindow
         lists.Children.Add(summary);
         var side = new Border { Width = 250, Padding = new(12, 14), Child = Scroll("Lists", lists) }.Paint(Border.BackgroundProperty, "Soft");
 
-        var rows = Column(7, Heading(ListName(_source).Name, 22));
-        var items = _planner.Backlog(_source).ToList();
+        var rows = Column(7, Heading(ListName(_list).Name, 22));
+        var items = _planner.Backlog(_list).ToList();
         string? group = null;
         foreach (var item in items)
         {
             var name = item.Colleague is not null ? T("With colleagues", "Bei Kollegen")
                 : item.Priority is { } p ? T($"Priority {p}", $"Priorität {p}")
-                : _source is Source.Next or Source.Mine ? T("No priority", "Ohne Priorität") : null;
+                : _list is not (Lists.Reviews or Lists.Thoughts) ? T("No priority", "Ohne Priorität") : null;
             if (name != group && name is not null)
                 rows.Children.Add(Sub(group = name));
             rows.Children.Add(ItemRow(item, item.Colleague is not null ? [] :
@@ -60,7 +63,7 @@ internal sealed partial class MainWindow
         rows.Margin = new(24, 16, 24, 24);
 
         DockPanel.SetDock(side, Dock.Left);
-        return new DockPanel { Children = { side, Scroll("Rows" + _source, rows) } };
+        return new DockPanel { Children = { side, Scroll("Rows" + _list, rows) } };
     }
 
     /// <summary>Everything about one item, over the right side of the page.</summary>
@@ -84,7 +87,7 @@ internal sealed partial class MainWindow
         {
             Fact(T("State", "Status"), item.State);
             Fact(T("Priority", "Priorität"), item.Priority?.ToString() ?? T("Not set", "Nicht gesetzt"));
-            Fact(T("Assigned to", "Zugewiesen an"), item.Colleague ?? (item.Source == Source.Mine ? T("You", "Dir") : T("Nobody yet", "Noch niemandem")));
+            Fact(T("Assigned to", "Zugewiesen an"), item.Colleague ?? (item.Mine ? T("You", "Dir") : T("Nobody yet", "Noch niemandem")));
         }
         var content = Column(16, head, Heading(item.Title, 21), facts, Row(10, Label(T("Hours", "Stunden"), color: "Dim"), HoursChip(item)));
         var actions = new WrapPanel { ItemSpacing = 8, LineSpacing = 8 };
@@ -98,6 +101,9 @@ internal sealed partial class MainWindow
                 actions.Children.Add(Button("DetailsBack", T("Back to the backlog", "Zurück ins Backlog"), () => { _open = null; _planner.Move(item, Place.Backlog); }));
         }
         content.Children.Add(actions);
+        foreach (var (name, value) in item.Fields)
+            Fact(name, value);
+        content.Children.AddRange(FromAzure(item));
         var panel = new Border { Width = 440, HorizontalAlignment = HorizontalAlignment.Right, Padding = new(22, 14), BorderThickness = new(1, 0, 0, 0), BoxShadow = BoxShadows.Parse("-8 0 24 0 #30000000"), Child = Scroll("Details", content) };
         return panel.Paint(Border.BackgroundProperty, "Bg").Paint(Border.BorderBrushProperty, "Line");
     }
@@ -123,6 +129,7 @@ internal sealed partial class MainWindow
         talks.IsCheckedChanged += (_, _) => { plan.CalmillaTalks = talks.IsChecked == true; _planner.Save(); };
 
         var column = Column(0,
+            AzureSection(),
             Heading(T("Look and language", "Aussehen und Sprache"), 20),
             Line(T("Light or dark", "Hell oder dunkel"), T("Dark is a quiet evening purple, not black", "Dunkel ist ein ruhiges Abendlila, kein Schwarz"),
                 Choose("LookChoice", T("Light or dark", "Hell oder dunkel"), plan.Look switch { "Light" => 1, "Dark" => 2, _ => 0 },
@@ -145,7 +152,6 @@ internal sealed partial class MainWindow
             week.Children.Add(Column(3, Label(name, 13, color: "Dim"), box));
         }
         column.Children.Add(week);
-        column.Children.Add(Label(T("These are sample items. Pensum can't read from Azure DevOps yet.", "Das sind Beispiele. Aus Azure DevOps lesen kann Pensum noch nicht."), color: "Dim"));
         var made = new MadeByOtters(new UpdateLook("Pensum", T, () => UpdatePaint(), () => "", () => null)) { Margin = new(0, 30, 0, 0) };
         column.Children.Add(made);
         column.Margin = new(28, 22, 28, 30);
