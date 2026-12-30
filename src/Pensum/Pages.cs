@@ -401,16 +401,32 @@ internal sealed partial class MainWindow
         return card;
     }
 
-    /// <summary>The hours of an item. A guess says so, and a click changes them.</summary>
+    // Says "there is more here" without a box around the number.
+    private static readonly TextDecorationCollection Dotted =
+    [
+        new TextDecoration
+        {
+            Location = TextDecorationLocation.Underline, StrokeDashArray = [1, 2.5], StrokeThickness = 1.5, StrokeThicknessUnit = TextDecorationUnit.Pixel,
+            StrokeOffset = 3, StrokeOffsetUnit = TextDecorationUnit.Pixel,
+        },
+    ];
+
+    /// <summary>The hours of an item. A guess is marked and slanted, a tip says so, and a click changes them.</summary>
     private Button HoursChip(Item item)
     {
-        var text = item.Guessed ? T($"guess {Hours(item.Hours)}", $"ca. {Hours(item.Hours)}") : Hours(item.Hours);
+        var text = item.Guessed ? "~" + Hours(item.Hours) : Hours(item.Hours);
         var chip = new Button
         {
-            Name = "Hours" + item.Id, Content = text, FontSize = 14, MinHeight = 30, Padding = new(10, 2), CornerRadius = new(15), VerticalAlignment = VerticalAlignment.Center,
+            Name = "Hours" + item.Id, Content = new TextBlock { Text = text, TextDecorations = Dotted }, FontSize = 14, MinHeight = 30, Padding = new(8, 2), Background = Brushes.Transparent, BorderThickness = new(0), VerticalAlignment = VerticalAlignment.Center,
         }.Say(T($"Hours of {item.Title}: {text}", $"Stunden für {item.Title}: {text}"));
         if (item.Guessed)
+        {
+            chip.FontStyle = FontStyle.Italic;
             chip.Paint(Avalonia.Controls.Button.ForegroundProperty, "Dim");
+        }
+        ToolTip.SetTip(chip, item.Guessed
+            ? T($"A guess from the type. Click to set the hours.", $"Geschätzt nach dem Typ. Klick, um die Stunden festzulegen.")
+            : T("Click to change the hours.", "Klick, um die Stunden zu ändern."));
         var flyout = new Flyout();
         var choices = new WrapPanel { ItemSpacing = 6, LineSpacing = 6, MaxWidth = 250 };
         foreach (var h in new[] { .5, 1, 1.5, 2, 3, 4, 6, 8 })

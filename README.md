@@ -41,8 +41,8 @@ remembers where you stopped. [Your day](docs/DAY.md)
 
 With Dockhand, the current item, focus mode and the room left today sit on your keys. [Keys on your deck](docs/DECK.md)
 
-**Not more than fits.** Each item has hours, and each day has the hours you really have for your own work. A guess says that
-it is one, and you can change it.
+**Not more than fits.** Each item has hours, and each day has the hours you really have for your own work. A guess is marked with
+a ~, and you can change it.
 
 **Help with planning.** *Plan my day* suggests what to add, with the reason for each. *What can wait?* helps when a day is
 too full. Add your releases, and Pensum says whether the work still fits before the date.

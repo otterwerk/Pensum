@@ -8,7 +8,7 @@
 ## Hours
 
 An item has the hours from its board, or a guess for its type: 3 for a user story, 2 for a bug or a task, 1 for a test case,
-half an hour for a review or a thought. Click the hours to set your own.
+half an hour for a review or a thought. A guess is slanted and starts with ~. Click the hours to set your own.
 
 **Productive hours** are what is left for your own work without meetings. Set them for each weekday in the settings, or for
 today with − and +. You can plan more than fits. Pensum says so and never stops you.

@@ -47,6 +47,7 @@ internal sealed partial class MainWindow : Window
         var (bar, inside) = TitleBar.Add(this, _whole, new Panel());
         bar.Paint(Border.BackgroundProperty, "Mist");
         inside.Paint(Panel.BackgroundProperty, "Bg");
+        FollowDrags();
         _planner.NewDay();
         _planner.Changed += Draw;
         KeyDown += (_, e) =>
