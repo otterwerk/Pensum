@@ -10,9 +10,8 @@
   </picture></a>
 </h1>
 
-A calm planner for people who work with Azure DevOps, for Windows and Linux. *Pensum* is the work you set yourself for a day.
-
-> **Early days.** Pensum has not been tried against a real Azure DevOps organization yet.
+A calm planner that never puts more on your day than fits, for Windows and Linux. *Pensum* is the work you set yourself
+for a day.
 
 **Calmilla** is the otter who keeps you company. She says one calm line that fits the moment, and then she is quiet again.
 
@@ -23,7 +22,7 @@ A calm planner for people who work with Azure DevOps, for Windows and Linux. *Pe
 
 ## Install it
 
-Take the newest files from [Releases](https://github.com/otterwerk/Pensum/releases). There is none yet.
+Take the newest files from [Releases](https://github.com/otterwerk/Pensum/releases). Pensum is young, so expect rough edges.
 
 | System | File |
 |---|---|
@@ -55,15 +54,19 @@ too full. Add your releases, and Pensum says whether the work still fits before 
 </picture>
 
 **A backlog you can read.** All lists on one page, each sorted by priority, with what your colleagues have at the bottom.
-Pick your Azure queries from a tree, and give each list a colour and a sign. [Connect to Azure DevOps](docs/AZURE.md)
+Give each list a colour and a sign.
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/backlog-dark.png">
   <img alt="The backlog with its lists as cards on one page" src="docs/images/backlog-light.png">
 </picture>
 
-**Say you have it, and say you're done.** If you allow it, a free item is assigned to you when it enters your day, and your
-own buttons, like *Test OK*, change it in Azure.
+## Where your work comes from
+
+Your own thoughts go in from the top bar. Work items come from **Azure DevOps**, the first source Pensum reads: pick your
+queries from a tree and each becomes a list. If you allow it, a free item is assigned to you when it enters your day, and
+your own buttons, like *Test OK*, change it there. [Connect to Azure DevOps](docs/AZURE.md), which has not yet been tried
+against a real organization.
 
 It speaks English and German and has a light and a dark look. Your plan stays on your own computer. Until you connect, it shows invented sample items.
 
