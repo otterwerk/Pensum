@@ -16,8 +16,7 @@ Pensum works with Azure DevOps in the cloud (dev.azure.com). It changes nothing 
 In Pensum's settings, enter your organization and paste the token. You can also enter the date the token expires, and
 Pensum tells you a week before.
 
-The token is kept in the password store of your computer (the Credential Manager on Windows, the keyring through
-`secret-tool` on Linux), never in a file. It is only sent to dev.azure.com.
+The token is kept in the password store of your computer (the Credential Manager on Windows, the keyring on Linux), never in a file. It is only sent to dev.azure.com.
 
 ## Your lists
 

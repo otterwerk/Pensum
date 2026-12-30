@@ -12,7 +12,7 @@
 
 A calm planner for people who work with Azure DevOps, for Windows and Linux. *Pensum* is the work you set yourself for a day.
 
-> **Early days.** Pensum has not been tried against a real Azure DevOps organization yet, and there is no release.
+> **Early days.** Pensum has not been tried against a real Azure DevOps organization yet.
 
 **Calmilla** is the otter who keeps you company. She says one calm line that fits the moment, and then she is quiet again.
 
@@ -20,6 +20,19 @@ A calm planner for people who work with Azure DevOps, for Windows and Linux. *Pe
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/day-dark.png">
   <img alt="The day: how full it is, Calmilla, the current item and what comes next" src="docs/images/day-light.png">
 </picture>
+
+## Install it
+
+Take the newest files from [Releases](https://github.com/otterwerk/Pensum/releases). There is none yet.
+
+| System | File |
+|---|---|
+| Windows | `Pensum-…-x64.msi`. It is not signed, so SmartScreen warns the first time |
+| Debian, Ubuntu | the `.deb` |
+| Fedora | the `.rpm` |
+| Bazzite and other systems you can't install packages on | the `.flatpak` or the AppImage |
+
+Pensum looks for new versions once a day and updates from inside the app. You can switch that off in the settings.
 
 ## What it does
 

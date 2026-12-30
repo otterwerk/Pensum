@@ -91,8 +91,8 @@ internal sealed partial class MainWindow
             expires.SelectedDateChanged += (_, _) => _expires = expires.SelectedDate;
             column.Children.Add(expires);
             if (_connection is { KeepsToken: false })
-                column.Children.Add(Dim(T("This computer has no password store that Pensum can use (secret-tool is missing), so you'll paste the token again after a restart.",
-                    "Dieser Computer hat keinen Passwortspeicher, den Pensum nutzen kann (secret-tool fehlt). Nach einem Neustart fügst du das Token also neu ein.")));
+                column.Children.Add(Dim(T("This computer has no password store that Pensum can reach, so you'll paste the token again after a restart.",
+                    "Dieser Computer hat keinen Passwortspeicher, den Pensum erreicht. Nach einem Neustart fügst du das Token also neu ein.")));
             var connect = Button("Connect", _working ? T("Connecting…", "Verbinde…") : T("Connect", "Verbinden"), () => Run(async () =>
             {
                 _formProblem = await _connection!.Connect(_organization, _token, _expires is { } d ? DateOnly.FromDateTime(d) : null);

@@ -1,0 +1,15 @@
+<Project Sdk="InstallKit.Sdk/2.0.0">
+  <!--
+    dotnet build installer/Pensum.Installer -c Release -p:Version=0.1.0 -p:InstallKitBuildOnBuild=true
+    On Windows this writes bin/installer/Release/Pensum.msi. On Linux it writes the .deb, .rpm, AppImage and Flatpak.
+    Each system makes its own packages, so the release builds the project once on each.
+  -->
+  <PropertyGroup>
+    <InstallKitEngine Condition="'$(InstallKitEngine)' == '' and '$(OS)' == 'Windows_NT'">WixSharp</InstallKitEngine>
+    <InstallKitEngine Condition="'$(InstallKitEngine)' == ''">Nfpm;PupNet</InstallKitEngine>
+  </PropertyGroup>
+  <ItemGroup>
+    <InstallerPayload Include="..\..\src\Pensum\Pensum.csproj"
+                      PublishProperties="RuntimeIdentifier=win-x64;SelfContained=true;PublishSingleFile=true" />
+  </ItemGroup>
+</Project>

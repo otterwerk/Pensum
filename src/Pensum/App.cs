@@ -1,4 +1,5 @@
 using Avalonia;
+using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
@@ -20,11 +21,16 @@ internal sealed class App : Application
         {
             var clock = TimeProvider.System;
             var store = new Store(Program.DataFolder);
-            var plan = store.Load() ?? Samples.Plan(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), Language.System);
+            var saved = store.Load();
+            var plan = saved ?? Samples.Plan(DateOnly.FromDateTime(clock.GetLocalNow().DateTime), Language.System);
+            plan.Welcomed = saved?.Welcomed ?? false;
             var planner = new Planner(plan, clock);
             planner.Changed += () => store.Save(plan);
             var connection = new Connection(planner, new TokenStore(), AzureClient.Web(), clock);
-            var window = new MainWindow(planner, connection);
+            var updates = new Updates("otterwerk/Pensum", Program.Version, Program.DataFolder, known: saved is not null);
+            // The new version takes over from here.
+            updates.Leave += () => Dispatcher.UIThread.Post(() => desktop.Shutdown());
+            var window = new MainWindow(planner, connection, updates);
             desktop.MainWindow = window;
             // The app may stay open over night.
             var minute = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
@@ -37,6 +43,13 @@ internal sealed class App : Application
             };
             minute.Start();
             window.Opened += async (_, _) => await connection.Refresh();
+            _ = updates.KeepLookingAsync();
+            _ = Program.ListenForSecondStart(() =>
+            {
+                if (window.WindowState == WindowState.Minimized)
+                    window.WindowState = WindowState.Normal;
+                window.Activate();
+            });
         }
         base.OnFrameworkInitializationCompleted();
     }

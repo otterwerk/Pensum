@@ -5,6 +5,8 @@ using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
 using Pensum.Core;
+using OtterKit;
+using OtterKit.Ui;
 using static Pensum.Core.Texts;
 using static Pensum.Look;
 
@@ -22,13 +24,16 @@ internal sealed partial class MainWindow : Window
     private Tab _tab = Tab.Day;
     private string _list = Lists.Next;
     private readonly Connection? _connection;
+    private readonly Updates? _updates;
+    private UpdateLine? _updateLine;
+    private WhatsNewView? _whatsNew;
     private Item? _open;
     private bool _cameUp;
     private string _what = "", _where = "";
 
-    public MainWindow(Planner planner, Connection? connection = null)
+    public MainWindow(Planner planner, Connection? connection = null, Updates? updates = null)
     {
-        (_planner, _connection) = (planner, connection);
+        (_planner, _connection, _updates) = (planner, connection, updates);
         if (connection is not null)
             connection.Changed += Draw;
         Title = "Pensum";
@@ -77,11 +82,23 @@ internal sealed partial class MainWindow : Window
         DockPanel.SetDock(save, Dock.Right);
         save.Margin = new(8, 0, 0, 0);
         thought.Margin = new(16, 0, 0, 0);
-        nav.Children.AddRange([brand, _tabs, save, thought]);
+        nav.Children.AddRange([brand, _tabs, save]);
+        _updateLine = null;
+        _whatsNew = null;
+        if (_updates is not null)
+        {
+            _updateLine = new(_updates, NewVersions(), PlacementMode.BottomEdgeAlignedRight) { Margin = new(8, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center };
+            DockPanel.SetDock(_updateLine, Dock.Right);
+            nav.Children.Add(_updateLine);
+        }
+        nav.Children.Add(thought);
         var top = new Border { Child = nav }.Paint(Border.BackgroundProperty, "Mist");
         DockPanel.SetDock(top, Dock.Top);
         _page = new Panel();
-        _whole.Content = new DockPanel { Children = { top, _page } };
+        var whole = new Panel { Children = { new DockPanel { Children = { top, _page } } } };
+        if (_updates is not null)
+            whole.Children.Add(_whatsNew = new(_updates, NewVersions()));
+        _whole.Content = whole;
         Draw();
     }
 
@@ -125,6 +142,8 @@ internal sealed partial class MainWindow : Window
         }
         _page.Children.Clear();
         _page.Children.Add(view);
+        if (!_planner.Plan.Welcomed)
+            _page.Children.Add(Welcome());
         if (_open is not null && _planner.Find(_open.Id) is not null)
             _page.Children.Add(Details(_open));
         foreach (var scroll in Scrolls(_page))
