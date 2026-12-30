@@ -54,12 +54,12 @@ too full. Add your releases, and Pensum says whether the work still fits before 
   <img alt="The week: what is for today and what is for later" src="docs/images/week-light.png">
 </picture>
 
-**A backlog you can read.** One list at a time, sorted by priority, with what your colleagues have at the bottom.
-Each list can be one of your Azure queries. [Connect to Azure DevOps](docs/AZURE.md)
+**A backlog you can read.** All lists on one page, each sorted by priority, with what your colleagues have at the bottom.
+Pick your Azure queries from a tree, and give each list a colour and a sign. [Connect to Azure DevOps](docs/AZURE.md)
 
 <picture>
   <source media="(prefers-color-scheme: dark)" srcset="docs/images/backlog-dark.png">
-  <img alt="The backlog with its lists on the left" src="docs/images/backlog-light.png">
+  <img alt="The backlog with its lists as cards on one page" src="docs/images/backlog-light.png">
 </picture>
 
 **Say you have it, and say you're done.** If you allow it, a free item is assigned to you when it enters your day, and your

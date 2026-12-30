@@ -94,6 +94,14 @@ internal sealed class FakeAzure : HttpMessageHandler
         {
             "/contoso/_apis/connectionData" => new JsonObject { ["authenticatedUser"] = new JsonObject { ["id"] = Me, ["providerDisplayName"] = "Robin", ["properties"] = new JsonObject { ["Account"] = new JsonObject { ["$value"] = "robin@contoso.com" } } } },
             "/contoso/_apis/wit/fields" => Values(new JsonObject { ["referenceName"] = "Custom.Effort", ["name"] = "Effort in hours", ["type"] = "double" }, new JsonObject { ["referenceName"] = "System.Title", ["name"] = "Title", ["type"] = "string" }),
+            "/contoso/Shop/_apis/wit/queries" => Values(
+                Folder("mine", "My Queries", false, Saved("22222222-2222-2222-2222-222222222222", "Bugs I reported", false, "2026-12-20T10:00:00Z")),
+                Folder("shared", "Shared Queries", true,
+                    new JsonObject { ["id"] = "deep", ["name"] = "Releases", ["isFolder"] = true, ["hasChildren"] = true, ["isPublic"] = true },
+                    Saved(Query, "Ready for test", true, "2026-12-28T10:00:00Z"))),
+            // Folders below the second level come only when asked for.
+            "/contoso/Shop/_apis/wit/queries/deep" => Folder("deep", "Releases", true, Saved("33333333-3333-3333-3333-333333333333", "Release 4.3 open items", true, "2026-12-29T10:00:00Z")),
+            "/contoso/Shop/_apis/wit/wiql/33333333-3333-3333-3333-333333333333" => Numbers([2]),
             "/contoso/Shop/_apis/wit/queries/" + Query => new JsonObject { ["name"] = "Ready for test" },
             "/contoso/Shop/_apis/wit/wiql/" + Query => Numbers(InQuery),
             "/contoso/_apis/wit/wiql" => Numbers(AssignedToMe),
@@ -113,6 +121,9 @@ internal sealed class FakeAzure : HttpMessageHandler
         return answer is null ? Answer(HttpStatusCode.NotFound, "{}") : Answer(HttpStatusCode.OK, answer.ToJsonString());
     }
 
+    private static JsonObject Folder(string id, string name, bool shared, params JsonNode[] inside) =>
+        new() { ["id"] = id, ["name"] = name, ["isFolder"] = true, ["isPublic"] = shared, ["hasChildren"] = inside.Length > 0, ["children"] = new JsonArray(inside) };
+    private static JsonObject Saved(string id, string name, bool shared, string changed) => new() { ["id"] = id, ["name"] = name, ["isPublic"] = shared, ["lastModifiedDate"] = changed };
     private static JsonObject Values(params JsonNode?[] values) => new() { ["value"] = new JsonArray(values) };
     private static JsonObject Numbers(List<int> numbers) => new() { ["workItems"] = new JsonArray([.. numbers.Select(n => new JsonObject { ["id"] = n })]) };
     private static Task<HttpResponseMessage> Answer(HttpStatusCode code, string body) => Task.FromResult(new HttpResponseMessage(code) { Content = new StringContent(body) });

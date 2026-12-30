@@ -37,16 +37,28 @@ weeks. Behind **Why these?** you can sort them and switch them off. They are fix
 
 **What can wait?** ticks the least pressing items until the day fits. What you move goes back to your week.
 
+## The backlog
+
+All lists sit on one page, each as a card you can open and close. A list with one or two items starts open, and so do the
+first two. Search looks through all lists. The type filter narrows what you see. **New** marks what turned up in a list
+since it was last read, until you open it. If you would rather see one list at a time, switch on **Tabs** in the settings.
+
+Every list has a colour and a sign. **Edit lists** changes them, gives a list a name or a subtitle of your own, puts the
+lists in your order, and hides or removes one.
+
+## Adding a list
+
+**Add a list** shows your own queries and the shared ones from Azure DevOps, folders and all. Sort them by folder, name or
+last change, or type to filter. A pasted query link works too.
+
+![Adding a list](images/add-list-light.png)
+
 ## Releases
 
 A release is a shared query with a date that only you see. In sample mode there is one to look at. Once connected, add yours
-in the settings. Releases are on top of the backlog, the next one first. Each says how much open work it has for you or still
-free, and how many productive hours are left before the date, after what earlier releases need.
-
-## The backlog
-
-Search looks through all lists. The type filter narrows what you see. **New** marks what turned up in a list since it was
-last read, until you open it.
+with **Add a list** and tick *This is a release*. Releases are on top of the backlog, the next one first, unless you order
+the lists yourself. Each says whether its open work still fits into the productive hours before the date, after what
+earlier releases need.
 
 ## A thought that is real work
 

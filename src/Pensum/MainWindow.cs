@@ -51,7 +51,9 @@ internal sealed partial class MainWindow : Window
             if (e.Key != Key.Escape)
                 return;
             // What is open closes first, and only then does focus mode end.
-            if (_open is not null || _cameUp || _help != Help.None)
+            if (_dialog != Dialog.None)
+                _dialog = Dialog.None;
+            else if (_open is not null || _cameUp || _help != Help.None)
                 (_open, _cameUp, _help) = (null, false, Help.None);
             else if (_planner.Plan.Ask != Core.Ask.Nothing)
                 _planner.Asked();
@@ -83,7 +85,7 @@ internal sealed partial class MainWindow : Window
 
     internal void Go(Tab tab)
     {
-        (_tab, _open, _cameUp, _help, _waitFor) = (tab, null, false, Help.None, null);
+        (_tab, _open, _cameUp, _help, _waitFor, _dialog) = (tab, null, false, Help.None, null, Dialog.None);
         _planner.Forget();
         Draw();
     }
@@ -150,6 +152,8 @@ internal sealed partial class MainWindow : Window
             _page.Children.Add(ask);
         if (_open is not null && _planner.Find(_open.Id) is not null)
             _page.Children.Add(Details(_open));
+        if (_dialog != Dialog.None && _tab == Tab.Backlog)
+            _page.Children.Add(ListDialog());
         foreach (var scroll in Scrolls(_page))
             if (offsets.FirstOrDefault(o => o.Name == scroll.Name) is { Name: not null } old)
                 scroll.Offset = old.Offset;

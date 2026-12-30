@@ -13,6 +13,9 @@ public sealed class AzureException(AzureProblem problem, string detail) : Except
     public AzureProblem Problem { get; } = problem;
 }
 
+/// <summary>A saved query or a folder of them.</summary>
+public sealed record QueryNode(string Id, string Name, bool Folder, bool Public, DateTimeOffset Changed, List<QueryNode> Inside);
+
 /// <summary>What Pensum asks Azure DevOps. Only <see cref="Change"/> and <see cref="Create"/> change something there.</summary>
 public sealed class AzureClient
 {
@@ -104,6 +107,29 @@ public sealed class AzureClient
     public async Task<Dictionary<string, string>> NumberFields() => Many((await Ask("_apis/wit/fields?api-version=7.1"))["value"])
         .Where(f => Text(f["type"]) is "double" or "integer")
         .ToDictionary(f => Text(f["referenceName"]), f => Text(f["name"]));
+
+    /// <summary>All saved queries of a project that you can see, folders inside folders.</summary>
+    public async Task<List<QueryNode>> Queries(string project)
+    {
+        var asked = 0;
+        async Task<List<QueryNode>> Read(IEnumerable<JsonNode> list)
+        {
+            List<QueryNode> nodes = [];
+            foreach (var q in list)
+            {
+                var folder = q["isFolder"]?.ToString() == "true";
+                var children = q["children"] as JsonArray;
+                // Azure answers two levels at a time. Deeper folders are asked for, as long as it stays reasonable.
+                if (folder && children is null && q["hasChildren"]?.ToString() == "true" && asked++ < 200)
+                    children = (await Ask($"{Part(project)}/_apis/wit/queries/{Text(q["id"])}?$depth=2&api-version=7.1"))["children"] as JsonArray;
+                nodes.Add(new(Text(q["id"]), Text(q["name"]), folder, q["isPublic"]?.ToString() == "true",
+                    DateTimeOffset.TryParse(Text(q["lastModifiedDate"]), System.Globalization.CultureInfo.InvariantCulture, out var at) ? at : default,
+                    folder ? await Read(Many(children)) : []));
+            }
+            return nodes;
+        }
+        return await Read(Many((await Ask($"{Part(project)}/_apis/wit/queries?$depth=2&api-version=7.1"))["value"]));
+    }
 
     public async Task<string> QueryName(string project, string id) => Text((await Ask($"{Part(project)}/_apis/wit/queries/{id}?api-version=7.1"))["name"]);
 

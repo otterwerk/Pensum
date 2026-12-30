@@ -20,8 +20,9 @@ The token is kept in the password store of your computer (the Credential Manager
 
 ## Your lists
 
-"My assigned items" and "Reviews for me" are there from the start. For another list, open a query in Azure DevOps, copy
-the address from your browser and paste it under **Your lists**. Shared queries and your own both work. A query that speaks
+"My assigned items" and "Reviews for me" are there from the start. For another list, choose **Add a list** in the backlog
+and pick a query from the tree, or open the query in Azure DevOps, copy the address from your browser and paste it there.
+Shared queries and your own both work. A query that speaks
 of the current iteration may need a team, which Pensum can't take from the address yet.
 
 Pensum reads again when it starts and every five minutes.
