@@ -18,3 +18,14 @@ dotnet run --project src/Pensum
 - With `PENSUM_SHOTS` set to a folder, the window tests save pictures there, light and dark. The pictures in the README are those.
 - Every text is written as `T("Week", "Woche")`, and a test fails when something stays English in German.
 - The otter and the header picture are drawn in otter-kit. This repository only has finished copies.
+- With `PENSUM_KEYRING=1`, one more test puts a token into your real keyring and takes it out again.
+
+## Installers and releases
+
+```sh
+dotnet tool restore
+dotnet build installer/Pensum.Installer -c Release -p:Version=0.1.0 -p:InstallKitBuildOnBuild=true
+```
+
+On Windows this makes the MSI, on Linux the .deb, .rpm, AppImage and Flatpak. CI installs, updates and removes the MSI on
+every pull request. To release, start the **Release** workflow on `main` and type the version.

@@ -14,6 +14,8 @@ public sealed class Plan
     /// <summary>"Light", "Dark" or null to follow the computer.</summary>
     public string? Look { get; set; }
     public bool CalmillaTalks { get; set; } = true;
+    /// <summary>Whether you have seen the first start.</summary>
+    public bool Welcomed { get; set; } = true;
     /// <summary>Queries with a date only you see. Their work comes first.</summary>
     public List<Release> Releases { get; set; } = [];
     /// <summary>How "Plan my day" picks, in your order.</summary>

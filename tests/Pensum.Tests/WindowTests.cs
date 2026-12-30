@@ -132,6 +132,20 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task The_first_start_says_hello_and_lets_you_look_around() => On((w, p) =>
+    {
+        p.Plan.Welcomed = false;
+        w.Go(Tab.Day);
+        Shot(w, "welcome");
+        Click(w, "WelcomeLook");
+        Assert.True(p.Plan.Welcomed);
+        p.Plan.Welcomed = false;
+        w.Go(Tab.Day);
+        Click(w, "WelcomeConnect");
+        Assert.Contains("Azure DevOps", Words(w));
+    });
+
+    [Fact]
     public Task Pensum_plans_your_day_and_says_what_can_wait() => On((w, p) =>
     {
         var before = p.Day.Count();

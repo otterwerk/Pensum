@@ -156,7 +156,21 @@ internal sealed partial class MainWindow
             week.Children.Add(Column(3, Label(name, 13, color: "Dim"), box));
         }
         column.Children.Add(week);
-        var made = new MadeByOtters(new UpdateLook("Pensum", T, () => UpdatePaint(), () => "", () => null)) { Margin = new(0, 30, 0, 0) };
+        if (_updates is not null)
+        {
+            var version = Heading(T("Updates", "Updates"), 20);
+            version.Margin = new(0, 26, 0, 8);
+            column.Children.Add(version);
+            column.Children.Add(new UpdateSetting(_updates, NewVersions(),
+                (text, on, set) =>
+                {
+                    var box = new CheckBox { Name = "LookForVersions", Content = text, IsChecked = on };
+                    box.IsCheckedChanged += (_, _) => set(box.IsChecked == true);
+                    return box;
+                },
+                (name, text, click) => Button(name, text, click)));
+        }
+        var made = new MadeByOtters(NewVersions()) { Margin = new(0, 30, 0, 0) };
         column.Children.Add(made);
         column.Margin = new(28, 22, 28, 30);
         column.MaxWidth = 760;
@@ -164,6 +178,9 @@ internal sealed partial class MainWindow
         column.Width = 700;
         return Scroll("Settings", column);
     }
+
+    /// <summary>How new versions look here. Everything else about them comes from otter-kit.</summary>
+    private UpdateLook NewVersions() => new("Pensum", T, () => UpdatePaint(), () => T("Your plan stays where it is.", "Dein Plan bleibt, wo er ist."), () => null);
 
     private UpdateColors UpdatePaint()
     {

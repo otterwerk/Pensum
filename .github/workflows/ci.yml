@@ -48,3 +48,78 @@ jobs:
           name: Pensum for Windows
           path: publish/Pensum.exe
           if-no-files-found: error
+
+  installer:
+    # Installs, updates and removes it like a person would.
+    name: Installer
+    runs-on: windows-latest
+    env:
+      BUILD: dotnet build installer/Pensum.Installer -c Release -p:InstallKitBuildOnBuild=true
+      MSI: installer/Pensum.Installer/bin/installer/Release/Pensum.msi
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Build two versions
+        shell: bash
+        run: |
+          for v in 0.1.0 0.1.1; do
+            $BUILD -p:Version=$v
+            mv "$MSI" $v.msi
+          done
+      - name: Install
+        shell: pwsh
+        timeout-minutes: 4
+        run: .github/scripts/installer-test.ps1 install 0.1.0.msi
+      - name: Update
+        shell: pwsh
+        timeout-minutes: 4
+        run: .github/scripts/installer-test.ps1 update 0.1.1.msi
+      - name: Uninstall
+        shell: pwsh
+        timeout-minutes: 4
+        run: .github/scripts/installer-test.ps1 uninstall 0.1.1.msi
+      - uses: actions/upload-artifact@v7
+        if: always()
+        with:
+          name: Installer logs
+          path: msi-*.log
+          if-no-files-found: ignore
+      - run: mv 0.1.0.msi Pensum.msi
+        shell: bash
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Installer
+          path: Pensum.msi
+          if-no-files-found: error
+
+  linux-installer:
+    # Builds the Linux packages and installs the .deb.
+    name: Installer for Linux
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-dotnet@v6
+        with:
+          global-json-file: global.json
+      - name: Install the Flatpak tools
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y flatpak flatpak-builder
+          sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          flatpak remote-add --user --if-not-exists flathub https://dl.flathub.org/repo/flathub.flatpakrepo
+          flatpak install --user -y --noninteractive flathub org.freedesktop.Platform//26.08 org.freedesktop.Sdk//26.08
+      - run: dotnet tool restore
+      - run: dotnet build installer/Pensum.Installer -c Release -p:Version=0.1.0 -p:InstallKitBuildOnBuild=true
+      - name: Install the .deb and remove it again
+        run: |
+          ls -l installer/Pensum.Installer/bin/installer/Release
+          sudo apt-get install -y ./installer/Pensum.Installer/bin/installer/Release/*.deb
+          test -x /usr/bin/pensum
+          sudo apt-get remove -y pensum
+      - uses: actions/upload-artifact@v7
+        with:
+          name: Linux packages
+          path: installer/Pensum.Installer/bin/installer/Release/*
+          if-no-files-found: error

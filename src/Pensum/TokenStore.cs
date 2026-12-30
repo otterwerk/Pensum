@@ -1,76 +1,48 @@
-using System.ComponentModel;
-using System.Diagnostics;
 using System.Runtime.InteropServices;
 using System.Text;
 using Pensum.Core;
 
 namespace Pensum;
 
-/// <summary>The token in the Credential Manager of Windows or, through secret-tool, in the keyring of Linux. Never in a file.</summary>
+/// <summary>The token in the Credential Manager of Windows or, through libsecret, in the keyring of Linux. Never in a file.</summary>
 internal sealed partial class TokenStore : ITokenStore
 {
     private static string Target(string organization) => "Pensum:" + organization.ToLowerInvariant();
     /// <summary>For this run only, when the computer has no password store.</summary>
     private readonly Dictionary<string, string> _memory = [];
+    private bool? _keeps;
 
-    public bool Keeps { get; } = OperatingSystem.IsWindows() || Tool("lookup", "pensum", "probe") is not null;
+    public bool Keeps => _keeps ??= OperatingSystem.IsWindows() || Keyring.Works();
 
     public string? Read(string organization)
     {
-        if (_memory.TryGetValue(Target(organization), out var known))
+        var target = Target(organization);
+        if (_memory.TryGetValue(target, out var known))
             return known;
-        var token = OperatingSystem.IsWindows() ? WindowsRead(Target(organization))
-            : Tool("lookup", "pensum", Target(organization)) is { Code: 0 } r ? r.Out : null;
+        var token = OperatingSystem.IsWindows() ? WindowsRead(target) : Keyring.Read(target);
         if (token is { Length: > 0 })
-            return _memory[Target(organization)] = token;
+            return _memory[target] = token;
         return null;
     }
 
     public void Write(string organization, string token)
     {
-        _memory[Target(organization)] = token;
+        var target = Target(organization);
+        _memory[target] = token;
         if (OperatingSystem.IsWindows())
-            WindowsWrite(Target(organization), token);
-        else
-            Put(token, "store", "--label=Pensum (Azure DevOps)", "pensum", Target(organization));
+            WindowsWrite(target, token);
+        else if (!Keyring.Write(target, token))
+            _keeps = false;
     }
 
     public void Delete(string organization)
     {
-        _memory.Remove(Target(organization));
+        var target = Target(organization);
+        _memory.Remove(target);
         if (OperatingSystem.IsWindows())
-            CredDelete(Target(organization), 1, 0);
+            CredDelete(target, 1, 0);
         else
-            Tool("clear", "pensum", Target(organization));
-    }
-
-    private static (int Code, string Out)? Tool(params string[] arguments) => Run(null, arguments);
-    private static void Put(string input, params string[] arguments) => Run(input, arguments);
-
-    // The token goes in through standard input, so it shows up in no list of processes.
-    private static (int Code, string Out)? Run(string? input, string[] arguments)
-    {
-        var start = new ProcessStartInfo("secret-tool") { RedirectStandardOutput = true, RedirectStandardError = true, RedirectStandardInput = true };
-        foreach (var a in arguments)
-            start.ArgumentList.Add(a);
-        try
-        {
-            using var process = Process.Start(start)!;
-            process.StandardInput.Write(input);
-            process.StandardInput.Close();
-            var output = process.StandardOutput.ReadToEndAsync();
-            // A locked keyring asks for its password, which takes a while.
-            if (!process.WaitForExit(TimeSpan.FromSeconds(60)))
-            {
-                process.Kill();
-                return null;
-            }
-            return (process.ExitCode, output.Result.TrimEnd('\n'));
-        }
-        catch (Win32Exception)
-        {
-            return null;
-        }
+            Keyring.Delete(target);
     }
 
     [StructLayout(LayoutKind.Sequential)]
