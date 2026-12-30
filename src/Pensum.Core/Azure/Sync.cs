@@ -18,7 +18,7 @@ public static partial class Sync
     private static readonly string[] Finished = ["Closed", "Done", "Removed"];
 
     /// <summary>Asks for everything. <paramref name="planned"/> are items of your plan that are asked for even when no list has them.</summary>
-    public static async Task<Found> Read(AzureClient azure, AzureSettings settings, IReadOnlyCollection<int> planned)
+    public static async Task<Found> Read(AzureClient azure, AzureSettings settings, IReadOnlyCollection<Release> releases, IReadOnlyCollection<int> planned)
     {
         var found = new Found { NumberFields = await azure.NumberFields() };
         Dictionary<int, List<string>> lists = [];
@@ -36,7 +36,7 @@ public static partial class Sync
                 found.Failed[list] = e.Problem;
             }
         }
-        foreach (var query in settings.Queries)
+        foreach (var query in settings.Queries.Concat(releases.Select(r => new QueryList { Id = r.Id, Project = r.Project, Name = r.Name })))
             await Try(query.Id, async () => In(await azure.Run(query), query.Id));
         await Try(Lists.Mine, async () => In(await azure.AssignedToMe(), Lists.Mine));
 
@@ -75,6 +75,7 @@ public static partial class Sync
             Number = number,
             Type = type,
             Project = project,
+            Parent = int.TryParse(Text("System.Parent"), out var parent) ? parent : null,
             Title = Text("System.Title"),
             State = Text("System.State"),
             Kind = type switch
@@ -96,7 +97,7 @@ public static partial class Sync
                 item.Fields[label] = Text(name);
         foreach (var (name, value) in fields)
         {
-            if (value is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number)
+            if (name != "System.Parent" && value is JsonValue v && v.GetValueKind() == System.Text.Json.JsonValueKind.Number)
                 item.Numbers[name] = v.GetValue<double>();
             // Fields a company added itself
             else if (name.StartsWith("Custom.", StringComparison.Ordinal) && value is not null)
@@ -141,6 +142,7 @@ public static partial class Sync
             item.Gone = fresh.InLists.Count == 0;
             if (Finished.Contains(item.State) && item.Place != Place.Backlog)
                 item.Done = true;
+            item.Parent = fresh.Parent;
         }
         // Not found any more
         foreach (var (key, item) in known)

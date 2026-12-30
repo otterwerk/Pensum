@@ -11,7 +11,8 @@ namespace Pensum;
 internal sealed partial class MainWindow
 {
     // What you typed survives the page being drawn again.
-    private string _organization = "", _token = "", _query = "";
+    private string _organization = "", _token = "", _query = "", _release = "";
+    private DateTime? _due;
     private DateTime? _expires;
     private AzureProblem? _formProblem;
     private bool _working;
@@ -129,6 +130,24 @@ internal sealed partial class MainWindow
             var box = Field("Query", T("Address of a query", "Adresse einer Abfrage"), _query, v => _query = v, "https://dev.azure.com/…/_queries/query/…");
             box.KeyDown += (_, e) => { if (e.Key == Key.Enter) Add(); };
             column.Children.Add(Row(8, box, Button("AddQuery", T("Add list", "Liste hinzufügen"), Add)));
+            column.Children.Add(Sub(T("Releases", "Releases")));
+            column.Children.Add(Dim(T("A release is a shared query with a date only you see. Releases stay on top of the backlog, and Pensum says whether the work still fits.",
+                "Ein Release ist eine geteilte Abfrage mit einem Datum, das nur du siehst. Releases stehen oben im Backlog, und Pensum sagt, ob die Arbeit noch passt.")));
+            column.Children.Add(Releases());
+            void AddRelease() => Run(async () =>
+            {
+                if (_due is not { } due)
+                    return;
+                _formProblem = await _connection!.AddRelease(_release, DateOnly.FromDateTime(due));
+                if (_formProblem is null)
+                    (_release, _due) = ("", null);
+            });
+            var address = Field("Release", T("Address of a release query", "Adresse einer Release-Abfrage"), _release, v => _release = v, "https://dev.azure.com/…/_queries/query/…");
+            var date = new CalendarDatePicker { Name = "Due", SelectedDate = _due, Width = 160 }.Say(T("Due date", "Fällig am"));
+            date.SelectedDateChanged += (_, _) => _due = date.SelectedDate;
+            var add = Button("AddRelease", T("Add release", "Release hinzufügen"), AddRelease);
+            column.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { address, date, add } });
+            column.Children.Add(Dim(T("Both the address and the date are needed.", "Adresse und Datum werden beide gebraucht.")));
             if (_connection?.Failed.ContainsKey(Lists.Reviews) == true)
                 column.Children.Add(Dim(T("Reviews could not be read. The token needs Read for Code.", "Reviews konnten nicht gelesen werden. Das Token braucht Lesen für Code.")));
 

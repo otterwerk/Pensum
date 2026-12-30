@@ -29,6 +29,9 @@ remembers where you stopped. [Your day](docs/DAY.md)
 **Not more than fits.** Each item has hours, and each day has the hours you really have for your own work. A guess says that
 it is one, and you can change it.
 
+**Help with planning.** *Plan my day* suggests what to add, with the reason for each. *What can wait?* helps when a day is
+too full. Add your releases, and Pensum says whether the work still fits before the date.
+
 **Your week, without a timetable.** Take items into your week, and from there into your day.
 
 <picture>

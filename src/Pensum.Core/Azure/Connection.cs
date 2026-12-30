@@ -60,6 +60,7 @@ public sealed class Connection(Planner planner, ITokenStore tokens, HttpClient h
             tokens.Delete(other.Organization);
             RemoveAzureItems();
         }
+        planner.Plan.Releases.RemoveAll(r => r.Sample);
         planner.Plan.Azure = new()
         {
             Organization = name, Me = me.Id, MyName = me.Name, Expires = expires,
@@ -81,7 +82,11 @@ public sealed class Connection(Planner planner, ITokenStore tokens, HttpClient h
         planner.Save();
     }
 
-    private void RemoveAzureItems() => planner.Plan.Items.RemoveAll(i => i.Kind != Kind.Thought);
+    private void RemoveAzureItems()
+    {
+        planner.Plan.Items.RemoveAll(i => i.Kind != Kind.Thought);
+        planner.Plan.Releases.Clear();
+    }
 
     /// <summary>Reads everything again. What fails leaves the plan as it was.</summary>
     public async Task Refresh()
@@ -100,7 +105,7 @@ public sealed class Connection(Planner planner, ITokenStore tokens, HttpClient h
         {
             var planned = planner.Plan.Items.Where(i => !i.Sample && i.Kind is not (Kind.Thought or Kind.Review) && i.Number is not null && i.Place != Place.Backlog)
                 .Select(i => i.Number!.Value).ToList();
-            var found = await Sync.Read(client, settings, planned);
+            var found = await Sync.Read(client, settings, planner.Plan.Releases, planned);
             if (settings != Settings)
                 return;
             (Problem, ReadAt, Failed) = (null, clock.GetLocalNow(), found.Failed);
@@ -118,17 +123,22 @@ public sealed class Connection(Planner planner, ITokenStore tokens, HttpClient h
     }
 
     /// <summary>Adds the query behind an address as a list. Returns why not.</summary>
-    public async Task<AzureProblem?> AddQuery(string address)
+    public Task<AzureProblem?> AddQuery(string address) => Add(address, (id, project, name) => Settings!.Queries.Add(new() { Id = id, Project = project, Name = name }));
+
+    /// <summary>Adds the query behind an address as a release that is due on a day.</summary>
+    public Task<AzureProblem?> AddRelease(string address, DateOnly due) => Add(address, (id, project, name) => planner.Plan.Releases.Add(new() { Id = id, Project = project, Name = name, Due = due }));
+
+    private async Task<AzureProblem?> Add(string address, Action<string, string, string> add)
     {
         if (Settings is not { } settings || Client() is not { } client)
             return AzureProblem.Token;
         if (AzureLinks.Query(address, settings.Organization) is not var (project, id))
             return AzureProblem.NotFound;
-        if (settings.Queries.Any(q => q.Id == id))
+        if (settings.Queries.Any(q => q.Id == id) || planner.Plan.Releases.Any(r => r.Id == id))
             return null;
         try
         {
-            settings.Queries.Add(new() { Id = id, Project = project, Name = await client.QueryName(project, id) });
+            add(id, project, await client.QueryName(project, id));
         }
         catch (AzureException e)
         {
@@ -139,11 +149,11 @@ public sealed class Connection(Planner planner, ITokenStore tokens, HttpClient h
         return null;
     }
 
+    /// <summary>Takes away a list or a release, and what was only in it.</summary>
     public void RemoveQuery(string id)
     {
-        if (Settings is not { } settings)
-            return;
-        settings.Queries.RemoveAll(q => q.Id == id);
+        Settings?.Queries.RemoveAll(q => q.Id == id);
+        planner.Plan.Releases.RemoveAll(r => r.Id == id);
         foreach (var item in planner.Plan.Items)
             item.InLists.Remove(id);
         planner.Plan.Items.RemoveAll(i => i.Kind != Kind.Thought && i.InLists.Count == 0 && i.Place == Place.Backlog);

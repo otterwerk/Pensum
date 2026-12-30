@@ -16,6 +16,7 @@ internal sealed partial class MainWindow
         Lists.Mine => (T("My assigned items", "Mir zugewiesen"), T("Assigned to you", "Dir zugewiesen")),
         Lists.Reviews => (T("Reviews for me", "Reviews für mich"), T("Pull requests", "Pull Requests")),
         Lists.Thoughts => (T("My thoughts", "Meine Gedanken"), T("Only you see these", "Siehst nur du")),
+        _ when _planner.Plan.Releases.Find(r => r.Id == list) is { } release => (release.Name, T($"Release, due {release.Due:d}", $"Release, fällig am {release.Due:d}")),
         _ => _planner.Plan.Azure?.Queries.Find(q => q.Id == list) is { } query ? (query.Name, query.Project) : (list, ""),
     };
 
@@ -46,6 +47,8 @@ internal sealed partial class MainWindow
         var side = new Border { Width = 250, Padding = new(12, 14), Child = Scroll("Lists", lists) }.Paint(Border.BackgroundProperty, "Soft");
 
         var rows = Column(7, Heading(ListName(_list).Name, 22));
+        if (_planner.Plan.Releases.Find(r => r.Id == _list) is { } due)
+            rows.Children.Add(ReleaseCard(due));
         var items = _planner.Backlog(_list).ToList();
         string? group = null;
         foreach (var item in items)

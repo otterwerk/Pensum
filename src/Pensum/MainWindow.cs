@@ -41,9 +41,9 @@ internal sealed partial class MainWindow : Window
         _planner.Changed += Draw;
         KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape && (_open is not null || _cameUp))
+            if (e.Key == Key.Escape && (_open is not null || _cameUp || _help != Help.None))
             {
-                (_open, _cameUp) = (null, false);
+                (_open, _cameUp, _help) = (null, false, Help.None);
                 Draw();
             }
         };
@@ -87,7 +87,7 @@ internal sealed partial class MainWindow : Window
 
     internal void Go(Tab tab)
     {
-        (_tab, _open, _cameUp) = (tab, null, false);
+        (_tab, _open, _cameUp, _help) = (tab, null, false, Help.None);
         Draw();
     }
 

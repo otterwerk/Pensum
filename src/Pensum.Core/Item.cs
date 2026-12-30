@@ -29,6 +29,10 @@ public sealed class Item
     /// <summary>The type as Azure calls it, or null for a sample or a thought.</summary>
     public string? Type { get; set; }
     public string Project { get; set; } = "";
+    /// <summary>The number of the item above it, like its feature.</summary>
+    public int? Parent { get; set; }
+    /// <summary>When you wrote a thought down.</summary>
+    public DateOnly? Added { get; set; }
     /// <summary>The page of the item in Azure DevOps.</summary>
     public string? Link { get; set; }
     /// <summary>Whether it is assigned to you.</summary>
