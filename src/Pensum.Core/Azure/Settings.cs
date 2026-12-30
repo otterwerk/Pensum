@@ -9,6 +9,12 @@ public sealed class AzureSettings
     /// <summary>Your id and name in Azure DevOps.</summary>
     public string Me { get; set; } = "";
     public string MyName { get; set; } = "";
+    /// <summary>The account items are assigned to.</summary>
+    public string MyAccount { get; set; } = "";
+    /// <summary>Whether Pensum may change items. Off until you say so.</summary>
+    public bool Writes { get; set; }
+    /// <summary>Your own buttons.</summary>
+    public List<ActionButton> Buttons { get; set; } = [];
     /// <summary>When the token stops working, as you entered it. Azure doesn't tell an app.</summary>
     public DateOnly? Expires { get; set; }
     /// <summary>The queries you added, one backlog list each.</summary>
@@ -19,6 +25,34 @@ public sealed class AzureSettings
     public Dictionary<string, string> NumberFields { get; set; } = [];
 
     public static readonly string[] UsualHoursFields = ["Microsoft.VSTS.Scheduling.RemainingWork", "Microsoft.VSTS.Scheduling.OriginalEstimate"];
+}
+
+public enum GiveTo { Keep, Nobody, Resolver, Person }
+
+/// <summary>A button of yours, and what it changes in Azure DevOps. Empty parts change nothing.</summary>
+public sealed class ActionButton
+{
+    public string Id { get; set; } = Guid.NewGuid().ToString("N")[..8];
+    public string Name { get; set; } = "";
+    public string State { get; set; } = "";
+    public string Tag { get; set; } = "";
+    public string Comment { get; set; } = "";
+    /// <summary>Asks for the words of the comment when pressed.</summary>
+    public bool Asks { get; set; }
+    public GiveTo GiveTo { get; set; }
+    public string Person { get; set; } = "";
+
+    public static List<ActionButton> ForTesting() =>
+    [
+        new() { Name = Texts.T("Test OK", "Test OK"), State = "Closed", Comment = "Test OK" },
+        new() { Name = Texts.T("Back to the developer", "Zurück an die Entwicklung"), State = "Active", Asks = true, GiveTo = GiveTo.Resolver },
+    ];
+
+    public static List<ActionButton> ForDevelopment() =>
+    [
+        new() { Name = Texts.T("Ready for test", "Bereit zum Testen"), State = "Resolved", GiveTo = GiveTo.Nobody },
+        new() { Name = Texts.T("Blocked", "Blockiert"), Tag = "Blocked", Asks = true },
+    ];
 }
 
 /// <summary>A query of Azure DevOps that is shown as a list.</summary>

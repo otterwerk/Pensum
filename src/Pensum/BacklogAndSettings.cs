@@ -104,6 +104,7 @@ internal sealed partial class MainWindow
                 actions.Children.Add(Button("DetailsBack", T("Back to the backlog", "Zurück ins Backlog"), () => { _open = null; _planner.Move(item, Place.Backlog); }));
         }
         content.Children.Add(actions);
+        content.Children.AddRange(AzureActions(item));
         foreach (var (name, value) in item.Fields)
             Fact(name, value);
         content.Children.AddRange(FromAzure(item));

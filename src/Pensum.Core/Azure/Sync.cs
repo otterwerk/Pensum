@@ -15,7 +15,7 @@ public sealed class Found
 
 public static partial class Sync
 {
-    private static readonly string[] Finished = ["Closed", "Done", "Removed"];
+    public static readonly string[] Finished = ["Closed", "Done", "Removed"];
 
     /// <summary>Asks for everything. <paramref name="planned"/> are items of your plan that are asked for even when no list has them.</summary>
     public static async Task<Found> Read(AzureClient azure, AzureSettings settings, IReadOnlyCollection<Release> releases, IReadOnlyCollection<int> planned)
@@ -61,7 +61,7 @@ public static partial class Sync
         return found;
     }
 
-    private static Item Read(JsonNode node, AzureSettings settings)
+    public static Item Read(JsonNode node, AzureSettings settings)
     {
         var fields = node["fields"]!.AsObject();
         string Text(string name) => fields[name]?.ToString() ?? "";
@@ -88,6 +88,8 @@ public static partial class Sync
             },
             Priority = double.TryParse(Text("Microsoft.VSTS.Common.Priority"), System.Globalization.CultureInfo.InvariantCulture, out var p) ? (int)p : null,
             Mine = mine,
+            Creator = Account(fields["System.CreatedBy"]),
+            Resolver = Account(fields["Microsoft.VSTS.Common.ResolvedBy"]),
             Colleague = who is null || mine ? null : who["displayName"]?.ToString(),
             Description = Plain(Text("System.Description") is { Length: > 0 } d ? d : Text("Microsoft.VSTS.TCM.ReproSteps")),
             Link = $"https://dev.azure.com/{settings.Organization}/{Uri.EscapeDataString(project)}/_workitems/edit/{number}",
@@ -106,6 +108,8 @@ public static partial class Sync
         item.BoardHours = Hours(item, settings);
         return item;
     }
+
+    private static string? Account(JsonNode? person) => (person as JsonObject)?["uniqueName"]?.ToString();
 
     /// <summary>The hours from the field chosen for the project, or from the usual ones.</summary>
     public static double? Hours(Item item, AzureSettings settings)
@@ -142,7 +146,9 @@ public static partial class Sync
             item.Gone = fresh.InLists.Count == 0;
             if (Finished.Contains(item.State) && item.Place != Place.Backlog)
                 item.Done = true;
-            item.Parent = fresh.Parent;
+            (item.Parent, item.Creator, item.Resolver) = (fresh.Parent, fresh.Creator, fresh.Resolver);
+            // Somebody else has it now, or nobody: it is no longer Pensum's to give up.
+            item.Claimed &= fresh.Mine;
         }
         // Not found any more
         foreach (var (key, item) in known)

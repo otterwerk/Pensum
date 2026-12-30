@@ -33,6 +33,11 @@ public sealed class Item
     public int? Parent { get; set; }
     /// <summary>When you wrote a thought down.</summary>
     public DateOnly? Added { get; set; }
+    /// <summary>The accounts of who created it and who resolved it.</summary>
+    public string? Creator { get; set; }
+    public string? Resolver { get; set; }
+    /// <summary>Pensum assigned it to you, so it gives it up again when it leaves your day.</summary>
+    public bool Claimed { get; set; }
     /// <summary>The page of the item in Azure DevOps.</summary>
     public string? Link { get; set; }
     /// <summary>Whether it is assigned to you.</summary>

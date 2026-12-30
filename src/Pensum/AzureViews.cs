@@ -49,6 +49,11 @@ internal sealed partial class MainWindow
     {
         if (_connection is null || _planner.Plan.Azure is null)
             return null;
+        if (_connection.Refused is { } refused)
+        {
+            var said = Row(10, Label(T($"Azure DevOps didn't make the change. {refused}", $"Azure DevOps hat die Änderung nicht gemacht. {refused}"), 14), Button("DismissRefused", "OK", _connection.Dismiss));
+            return new Border { Padding = new(24, 6), Child = said }.Paint(Border.BackgroundProperty, "Stopped");
+        }
         var text = _connection.Problem is { } problem ? Say(problem)
             : _connection.DaysLeft is { } days and <= 7 ? days < 0 ? T("Your token has expired.", "Dein Token ist abgelaufen.")
                 : days == 0 ? T("Your token expires today.", "Dein Token läuft heute ab.")
@@ -73,11 +78,11 @@ internal sealed partial class MainWindow
 
         if (_planner.Plan.Azure is not { } azure)
         {
-            column.Children.Add(Dim(T("Until you connect, Pensum shows invented sample items. It only reads from Azure DevOps and changes nothing there.",
-                "Bis du verbunden bist, zeigt Pensum erfundene Beispiele. Aus Azure DevOps liest es nur und ändert dort nichts.")));
+            column.Children.Add(Dim(T("Until you connect, Pensum shows invented sample items. It changes nothing there unless you allow it.",
+                "Bis du verbunden bist, zeigt Pensum erfundene Beispiele. Dort ändert es nichts, solange du es nicht erlaubst.")));
             column.Children.Add(Dim(T("Organization: its name, or any address of it", "Organisation: ihr Name oder eine beliebige Adresse daraus")));
             column.Children.Add(Field("Organization", T("Organization", "Organisation"), _organization, v => _organization = v, "https://dev.azure.com/…"));
-            column.Children.Add(Dim(T("Personal access token with Read for Work Items, Code, and Project and Team", "Persönliches Zugriffstoken mit Lesen für Work Items, Code sowie Project and Team")));
+            column.Children.Add(Dim(T("Personal access token with Read for Work Items, Code, and Project and Team. For changes, Work Items needs Read & write.", "Persönliches Zugriffstoken mit Lesen für Work Items, Code sowie Project and Team. Für Änderungen braucht Work Items Lesen und Schreiben.")));
             var token = Field("Token", T("Token", "Token"), _token, v => _token = v);
             token.PasswordChar = '•';
             column.Children.Add(token);
@@ -150,6 +155,8 @@ internal sealed partial class MainWindow
             column.Children.Add(Dim(T("Both the address and the date are needed.", "Adresse und Datum werden beide gebraucht.")));
             if (_connection?.Failed.ContainsKey(Lists.Reviews) == true)
                 column.Children.Add(Dim(T("Reviews could not be read. The token needs Read for Code.", "Reviews konnten nicht gelesen werden. Das Token braucht Lesen für Code.")));
+
+            column.Children.Add(Changes(azure));
 
             var projects = _planner.Plan.Items.Where(i => i.Kind != Kind.Review && i.Project.Length > 0).Select(i => i.Project).Concat(azure.HoursFields.Keys).Distinct().Order().ToList();
             if (projects.Count > 0)
