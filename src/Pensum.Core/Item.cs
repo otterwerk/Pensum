@@ -18,6 +18,21 @@ public sealed class Step
     public bool Done { get; set; }
 }
 
+/// <summary>How much there is to look at in a pull request.</summary>
+public sealed class ReviewSize
+{
+    /// <summary>Files you have to read. Renamed only and generated ones are not counted.</summary>
+    public int Files { get; set; }
+    public int Folders { get; set; }
+    /// <summary>Files that are only renamed or made by a tool.</summary>
+    public int Skipped { get; set; }
+    public int Comments { get; set; }
+    /// <summary>The work items it belongs to, as number and title.</summary>
+    public List<string> Linked { get; set; } = [];
+
+    public double Hours => Files switch { <= 3 => .25, <= 10 => .5, <= 25 => 1, <= 50 => 2, _ => 3 };
+}
+
 /// <summary>One thing to do.</summary>
 public sealed class Item
 {
@@ -65,6 +80,8 @@ public sealed class Item
     public double? BoardHours { get; set; }
     /// <summary>The hours you set yourself. They win.</summary>
     public double? MyHours { get; set; }
+    /// <summary>For a review from Azure: how big it is.</summary>
+    public ReviewSize? Size { get; set; }
     public bool Done { get; set; }
     /// <summary>Your own words about it. Only on this computer.</summary>
     public string Notes { get; set; } = "";
@@ -85,6 +102,6 @@ public sealed class Item
 
     public double Hours => MyHours ?? BoardHours ?? Kind switch
     {
-        Kind.Story => 3, Kind.Bug => 2, Kind.Task or Kind.Other => 2, Kind.TestCase => 1, _ => 0.5,
+        Kind.Story => 3, Kind.Bug => 2, Kind.Task or Kind.Other => 2, Kind.TestCase => 1, Kind.Review => Size?.Hours ?? 0.5, _ => 0.5,
     };
 }

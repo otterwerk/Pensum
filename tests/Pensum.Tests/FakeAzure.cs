@@ -34,6 +34,9 @@ internal sealed class FakeAzure : HttpMessageHandler
         Request(40, "Faster checkout", "sam", (Me, 0, false)),
     ];
     public List<JsonNode> Threads { get; } = [];
+    /// <summary>Path and kind of change for each file of a pull request.</summary>
+    public List<(string Path, string How)> Files { get; } = [("/web/cart.ts", "edit")];
+    public List<int> Linked { get; } = [];
     public List<string> Teams { get; } = [];
     public List<string> Groups { get; } = [];
     public List<JsonNode> Decided { get; } = [];
@@ -158,6 +161,9 @@ internal sealed class FakeAzure : HttpMessageHandler
             "/contoso/Shop/_apis/build/builds" => Values([.. Builds.Select(r => r.DeepClone())]),
             "/contoso/Shop/_apis/pipelines/approvals" => Values([.. Approvals.Select(r => r.DeepClone())]),
             "/contoso/_apis/teams" => Values([.. Teams.Select(t => new JsonObject { ["id"] = t })]),
+            _ when path.EndsWith("/iterations") => Values(new JsonObject { ["id"] = 1 }, new JsonObject { ["id"] = 2 }),
+            _ when path.EndsWith("/iterations/2/changes") => new JsonObject { ["changeEntries"] = new JsonArray([.. Files.Select(f => new JsonObject { ["changeType"] = f.How, ["item"] = new JsonObject { ["path"] = f.Path } })]), ["nextSkip"] = 0 },
+            _ when path.EndsWith("/workitems") && path.Contains("/pullRequests/") => Values([.. Linked.Select(n => new JsonObject { ["id"] = n.ToString() })]),
             _ when path.EndsWith("/threads") => Values([.. Threads.Select(r => r.DeepClone())]),
             "/contoso/Shop/_apis/wit/workItems/1/comments" => new JsonObject { ["comments"] = new JsonArray(new JsonObject { ["createdBy"] = Person("sam"), ["createdDate"] = "2026-12-29T10:00:00Z", ["text"] = "<p>Seen it too</p>" }) },
             _ => null,
