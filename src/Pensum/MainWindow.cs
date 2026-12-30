@@ -173,6 +173,7 @@ internal sealed partial class MainWindow : Window
         }
         _page.Children.Clear();
         _page.Children.Add(view);
+        _deck?.Refresh();
         if (!_planner.Plan.Welcomed)
             _page.Children.Add(Welcome());
         if (_open is not null && _planner.Find(_open.Id) is not null)

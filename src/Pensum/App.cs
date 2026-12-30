@@ -3,6 +3,8 @@ using Avalonia.Controls;
 using Avalonia.Controls.ApplicationLifetimes;
 using Avalonia.Themes.Fluent;
 using Avalonia.Threading;
+using OtterKit;
+using Pensum.Core.Dockhand;
 using Pensum.Core;
 
 namespace Pensum;
@@ -33,6 +35,9 @@ internal sealed class App : Application
             updates.Leave += () => Dispatcher.UIThread.Post(() => desktop.Shutdown());
             var window = new MainWindow(planner, connection, updates);
             desktop.MainWindow = window;
+            var deck = new DeckLink(planner, window, work => Dispatcher.UIThread.Post(work), AppStart.Command(otherwise: "pensum", alwaysQuoted: true));
+            window.Deck = deck;
+            deck.Start();
             // The app may stay open over night.
             var minute = new DispatcherTimer { Interval = TimeSpan.FromMinutes(1) };
             var minutes = 0;

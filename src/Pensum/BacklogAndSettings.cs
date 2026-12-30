@@ -181,6 +181,9 @@ internal sealed partial class MainWindow
                 Choose("LanguageChoice", T("Language", "Sprache"), (int)plan.Language, [T("Like my computer", "Wie mein Computer"), "English", "Deutsch"], i => plan.Language = (Language)i)),
             Line(T("Let Calmilla talk", "Calmilla darf reden"), T("One line at the top of Day and Week", "Ein Satz oben bei Tag und Woche"), talks));
 
+        if (_deck is not null)
+            column.Children.Add(DeckSection(_deck));
+
         var hours = Heading(T("Productive hours", "Produktive Stunden"), 20);
         hours.Margin = new(0, 26, 0, 4);
         column.Children.Add(hours);
