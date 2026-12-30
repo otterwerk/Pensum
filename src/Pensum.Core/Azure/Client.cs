@@ -13,7 +13,7 @@ public sealed class AzureException(AzureProblem problem, string detail) : Except
     public AzureProblem Problem { get; } = problem;
 }
 
-/// <summary>What Pensum asks Azure DevOps. Only <see cref="Change"/> changes something there.</summary>
+/// <summary>What Pensum asks Azure DevOps. Only <see cref="Change"/> and <see cref="Create"/> change something there.</summary>
 public sealed class AzureClient
 {
     private readonly HttpClient _http;
@@ -38,7 +38,7 @@ public sealed class AzureClient
         request.Headers.Authorization = _key;
         request.Headers.Accept.Add(new("application/json"));
         if (body is not null)
-            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, method == HttpMethod.Patch ? "application/json-patch+json" : "application/json");
+            request.Content = new StringContent(body.ToJsonString(), Encoding.UTF8, body is JsonArray ? "application/json-patch+json" : "application/json");
         try
         {
             using var response = await _http.SendAsync(request).ConfigureAwait(false);
@@ -89,6 +89,15 @@ public sealed class AzureClient
         foreach (var (name, value) in fields)
             patch.Add((JsonNode)new JsonObject { ["op"] = "add", ["path"] = "/fields/" + name, ["value"] = value });
         return Ask($"_apis/wit/workitems/{number}?api-version=7.1", patch, HttpMethod.Patch);
+    }
+
+    /// <summary>A new work item of that type, like "Task", with these fields. Returns it.</summary>
+    public Task<JsonNode> Create(string project, string type, IReadOnlyDictionary<string, string> fields)
+    {
+        var patch = new JsonArray();
+        foreach (var (name, value) in fields)
+            patch.Add((JsonNode)new JsonObject { ["op"] = "add", ["path"] = "/fields/" + name, ["value"] = value });
+        return Ask($"{Part(project)}/_apis/wit/workitems/${Part(type)}?api-version=7.1", patch, HttpMethod.Post);
     }
 
     /// <summary>Reference name and name of every field that holds a number.</summary>

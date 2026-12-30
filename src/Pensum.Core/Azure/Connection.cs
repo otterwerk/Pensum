@@ -78,6 +78,7 @@ public sealed partial class Connection
         {
             Organization = name, Me = me.Id, MyName = me.Name, MyAccount = me.Account, Expires = expires,
             Writes = before?.Writes ?? false, Buttons = before?.Buttons ?? [],
+            NewProject = before?.NewProject ?? "", NewType = before?.NewType ?? "Task",
             Queries = before?.Queries ?? [], HoursFields = before?.HoursFields ?? [],
         };
         Problem = null;

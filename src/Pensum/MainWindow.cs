@@ -104,7 +104,8 @@ internal sealed partial class MainWindow : Window
 
     internal void Go(Tab tab)
     {
-        (_tab, _open, _cameUp, _help) = (tab, null, false, Help.None);
+        (_tab, _open, _cameUp, _help, _waitFor) = (tab, null, false, Help.None, null);
+        _planner.Forget();
         Draw();
     }
 
@@ -115,7 +116,7 @@ internal sealed partial class MainWindow : Window
         {
             var count = tab switch
             {
-                Tab.Day => _planner.Day.Count(i => !i.Done),
+                Tab.Day => _planner.Day.Count(i => !i.Done && i.Colleague is null),
                 Tab.Week => _planner.Plan.Items.Count(i => i.Place != Place.Backlog && !i.Done),
                 Tab.Backlog => _planner.Plan.Items.Count(i => i.Place == Place.Backlog && !i.Done),
                 _ => 0,
@@ -129,6 +130,9 @@ internal sealed partial class MainWindow : Window
             }
             else
                 button.Background = Brushes.Transparent;
+            // Dragged onto a tab, an item moves to that page.
+            if (tab is not Tab.Settings)
+                Zone(button, i => _planner.Move(i, tab switch { Tab.Day => Place.Today, Tab.Week => Place.Week, _ => Place.Backlog }));
             _tabs.Children.Add(button);
         }
 
@@ -139,6 +143,11 @@ internal sealed partial class MainWindow : Window
         {
             DockPanel.SetDock(notice, Dock.Top);
             view = new DockPanel { Children = { notice, view } };
+        }
+        if (UndoLine() is { } undo)
+        {
+            DockPanel.SetDock(undo, Dock.Bottom);
+            view = new DockPanel { Children = { undo, view } };
         }
         _page.Children.Clear();
         _page.Children.Add(view);

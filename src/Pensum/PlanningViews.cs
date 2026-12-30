@@ -71,8 +71,11 @@ internal sealed partial class MainWindow
         var take = Button("Take", wait ? T($"Move {ticked.Count} to later", $"{ticked.Count} auf später") : T($"Add {ticked.Count} to today", $"{ticked.Count} für heute übernehmen"), () =>
         {
             _help = Help.None;
-            foreach (var s in ticked)
-                _planner.Move(s.Item, wait ? Place.Week : Place.Today);
+            _planner.Together(() =>
+            {
+                foreach (var s in ticked)
+                    _planner.Move(s.Item, wait ? Place.Week : Place.Today);
+            });
             Draw();
         }, main: true);
         take.IsEnabled = ticked.Count > 0;

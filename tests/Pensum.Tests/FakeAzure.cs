@@ -49,6 +49,20 @@ internal sealed class FakeAzure : HttpMessageHandler
         return Answer(HttpStatusCode.OK, Whole(n).ToJsonString());
     }
 
+    private Task<HttpResponseMessage> Create(string type, HttpRequestMessage request, CancellationToken cancel)
+    {
+        if (Refuse is not null)
+            return Answer(HttpStatusCode.BadRequest, new JsonObject { ["message"] = Refuse }.ToJsonString());
+        if (request.Content!.Headers.ContentType!.MediaType != "application/json-patch+json")
+            return Answer(HttpStatusCode.UnsupportedMediaType, "{}");
+        var fields = JsonNode.Parse(request.Content.ReadAsStringAsync(cancel).Result)!.AsArray()
+            .ToDictionary(s => s!["path"]!.ToString()["/fields/".Length..], s => s!["value"]!.ToString());
+        var number = Items.Keys.Max() + 1;
+        Items[number] = Item(type, fields["System.Title"], "New", Me);
+        AssignedToMe.Add(number);
+        return Answer(HttpStatusCode.OK, Whole(number).ToJsonString());
+    }
+
     public static JsonObject Item(string type, string title, string state, string? who, params (string Name, object Value)[] more)
     {
         var fields = new JsonObject { ["System.WorkItemType"] = type, ["System.Title"] = title, ["System.State"] = state, ["System.TeamProject"] = "Shop" };
@@ -69,6 +83,8 @@ internal sealed class FakeAzure : HttpMessageHandler
         if (request.Headers.Authorization?.Parameter != Convert.ToBase64String(Encoding.ASCII.GetBytes(":good")))
             return Answer(HttpStatusCode.NonAuthoritativeInformation, "<html>Sign in</html>");
         var path = request.RequestUri!.AbsolutePath;
+        if (request.Method == HttpMethod.Post && path.StartsWith("/contoso/Shop/_apis/wit/workitems/$"))
+            return Create(Uri.UnescapeDataString(path.Split('$')[^1]), request, cancel);
         if (path.StartsWith("/contoso/_apis/wit/workitems/"))
         {
             var number = int.Parse(path.Split('/')[^1]);

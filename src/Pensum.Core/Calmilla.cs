@@ -8,8 +8,8 @@ public static class Calmilla
     /// <summary>The line for today, and the pose that goes with it.</summary>
     public static (string Pose, string Line) Today(Planner p)
     {
-        var open = p.Day.Count(i => !i.Done);
-        if (open == 0 && p.Day.Any())
+        var open = p.Day.Count(i => !i.Done && i.Colleague is null);
+        if (open == 0 && p.Day.Any(i => i.Done))
             return ("glad", T("That's it for today. The rest will keep.", "Das war's für heute. Der Rest läuft nicht weg."));
         if (p.RoomToday < 0)
             return ("breathe", T($"That's {Hours(-p.RoomToday)} more than fits today. Shall we see what can wait?", $"Das sind {Hours(-p.RoomToday)} mehr, als heute reinpasst. Schauen wir, was warten kann?"));

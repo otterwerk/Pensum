@@ -39,34 +39,70 @@ internal sealed partial class MainWindow
             lists.Children.Add(button);
         }
         var week = _planner.HoursThisWeek - _planner.PlannedThisWeek;
+        foreach (var button in lists.Children.OfType<Button>())
+            Zone(button, i => _planner.Move(i, Place.Backlog));
         var summary = Column(6, Label(T("This week", "Diese Woche"), 14, color: "Dim"),
             Label(week >= 0 ? T($"Room for {Hours(week)}", $"{Hours(week)} frei") : T($"{Hours(-week)} too much", $"{Hours(-week)} zu viel"), 18, FontWeight.Medium, week >= 0 ? "Ink" : "Over"),
-            new Meter([.. _planner.Plan.Items.Where(i => i.Place != Place.Backlog && !i.Done).Select(i => (i.Kind.ToString(), i.Hours))], _planner.HoursThisWeek));
+            new Meter([.. _planner.WeekWork.Select(i => (i.Kind.ToString(), i.Hours))], _planner.HoursThisWeek));
         summary.Margin = new(12, 18, 12, 0);
         lists.Children.Add(summary);
         var side = new Border { Width = 250, Padding = new(12, 14), Child = Scroll("Lists", lists) }.Paint(Border.BackgroundProperty, "Soft");
 
-        var rows = Column(7, Heading(ListName(_list).Name, 22));
-        if (_planner.Plan.Releases.Find(r => r.Id == _list) is { } due)
+        var rows = Column(7);
+        var find = new TextBox { Name = "Find", Text = _find, PlaceholderText = T("Find", "Suchen"), Width = 220 }.Say(T("Find in all lists", "In allen Listen suchen"));
+        var kinds = _planner.Plan.Items.Where(i => i.Place == Place.Backlog && !i.Done).Select(i => i.Kind).Distinct().Order().ToList();
+        if (_only is { } gone && !kinds.Contains(gone))
+            _only = null;
+        var type = new ComboBox
+        {
+            Name = "Type", ItemsSource = kinds.Select(k => Name(k)).Prepend(T("All types", "Alle Typen")).ToList(),
+            SelectedIndex = _only is { } only ? kinds.IndexOf(only) + 1 : 0, MinWidth = 160,
+        }.Say(T("Type", "Typ"));
+        // Only the rows are drawn anew, so the search field keeps the cursor.
+        find.TextChanged += (_, _) => { _find = find.Text ?? ""; Rows(rows); };
+        type.SelectionChanged += (_, _) => { _only = type.SelectedIndex > 0 ? kinds[type.SelectedIndex - 1] : null; Rows(rows); };
+        Rows(rows);
+        rows.Margin = new(24, 0, 24, 24);
+        var tools = Row(8, type, find);
+        tools.Margin = new(24, 14, 24, 8);
+        tools.HorizontalAlignment = HorizontalAlignment.Right;
+        var scroll = Scroll("Rows" + _list, rows);
+        DockPanel.SetDock(tools, Dock.Top);
+        var main = new DockPanel { Children = { tools, scroll } };
+        Zone(main, i => _planner.Move(i, Place.Backlog));
+
+        DockPanel.SetDock(side, Dock.Left);
+        return new DockPanel { Children = { side, main } };
+    }
+
+    private string _find = "";
+    private Kind? _only;
+
+    private bool Hit(Item item) => (_only is null || item.Kind == _only)
+        && (_find.Trim().Length == 0 || $"{item.Title} {item.Number} {item.Type} {item.Colleague}".Contains(_find.Trim(), StringComparison.CurrentCultureIgnoreCase));
+
+    /// <summary>The chosen list, or what was found in all of them.</summary>
+    private void Rows(StackPanel rows)
+    {
+        rows.Children.Clear();
+        var searching = _find.Trim().Length > 0;
+        var items = (searching ? _planner.ShownLists.SelectMany(_planner.Backlog).Distinct().OrderBy(i => i.Colleague is not null).ThenBy(i => i.Priority ?? 9) : _planner.Backlog(_list)).Where(Hit).ToList();
+        rows.Children.Add(Heading(searching ? T("Found in all lists", "In allen Listen gefunden") : ListName(_list).Name, 22));
+        if (!searching && _planner.Plan.Releases.Find(r => r.Id == _list) is { } due)
             rows.Children.Add(ReleaseCard(due));
-        var items = _planner.Backlog(_list).ToList();
         string? group = null;
         foreach (var item in items)
         {
             var name = item.Colleague is not null ? T("With colleagues", "Bei Kollegen")
                 : item.Priority is { } p ? T($"Priority {p}", $"Priorität {p}")
-                : _list is not (Lists.Reviews or Lists.Thoughts) ? T("No priority", "Ohne Priorität") : null;
+                : searching || _list is not (Lists.Reviews or Lists.Thoughts) ? T("No priority", "Ohne Priorität") : null;
             if (name != group && name is not null)
                 rows.Children.Add(Sub(group = name));
             rows.Children.Add(ItemRow(item, item.Colleague is not null ? [] :
                 [("Today", T("Today", "Heute"), () => _planner.Move(item, Place.Today)), ("Week", T("This week", "Diese Woche"), () => _planner.Move(item, Place.Week))], check: false));
         }
         if (items.Count == 0)
-            rows.Children.Add(Label(T("This list is empty.", "Diese Liste ist leer."), color: "Dim"));
-        rows.Margin = new(24, 16, 24, 24);
-
-        DockPanel.SetDock(side, Dock.Left);
-        return new DockPanel { Children = { side, Scroll("Rows" + _list, rows) } };
+            rows.Children.Add(Label(searching || _only is not null ? T("Nothing found.", "Nichts gefunden.") : T("This list is empty.", "Diese Liste ist leer."), color: "Dim"));
     }
 
     /// <summary>Everything about one item, over the right side of the page.</summary>
@@ -104,6 +140,7 @@ internal sealed partial class MainWindow
                 actions.Children.Add(Button("DetailsBack", T("Back to the backlog", "Zurück ins Backlog"), () => { _open = null; _planner.Move(item, Place.Backlog); }));
         }
         content.Children.Add(actions);
+        content.Children.AddRange(MoreActions(item));
         content.Children.AddRange(AzureActions(item));
         foreach (var (name, value) in item.Fields)
             Fact(name, value);

@@ -202,8 +202,14 @@ internal sealed partial class MainWindow
 
     private void Open(Item item)
     {
-        _open = item;
-        Draw();
+        (_open, _waitFor) = (item, null);
+        if (item.New)
+        {
+            item.New = false;
+            _planner.Save();
+        }
+        else
+            Draw();
         if (_connection is not null && !_comments.ContainsKey(item.Id))
             LoadComments(item);
     }
