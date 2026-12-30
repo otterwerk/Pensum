@@ -143,7 +143,7 @@ internal sealed partial class MainWindow
                     (_release, _due) = ("", null);
             });
             var address = Field("Release", T("Address of a release query", "Adresse einer Release-Abfrage"), _release, v => _release = v, "https://dev.azure.com/…/_queries/query/…");
-            var date = new CalendarDatePicker { Name = "Due", SelectedDate = _due, Width = 160 }.Say(T("Due date", "Fällig am"));
+            var date = new CalendarDatePicker { Name = "Due", SelectedDate = _due, PlaceholderText = T("Date", "Datum"), Width = 160 }.Say(T("Due date", "Fällig am"));
             date.SelectedDateChanged += (_, _) => _due = date.SelectedDate;
             var add = Button("AddRelease", T("Add release", "Release hinzufügen"), AddRelease);
             column.Children.Add(new WrapPanel { ItemSpacing = 8, LineSpacing = 8, Children = { address, date, add } });
