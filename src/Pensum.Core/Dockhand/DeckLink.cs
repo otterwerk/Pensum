@@ -30,6 +30,7 @@ public sealed class DeckLink : IDisposable
     private readonly Dictionary<string, string> _sent = [];
     private Channel<(string Path, string Body)>? _outbox;
     private CancellationTokenSource? _stop;
+    private bool _knowsFocus;
 
     public DeckLink(Planner planner, IDeckHost host, Action<Action> onAppThread, string? launch = null, int port = DefaultPort, TimeSpan? retry = null)
     {
@@ -40,6 +41,8 @@ public sealed class DeckLink : IDisposable
     public bool Enabled => _planner.Plan.Deck;
     public DeckState State { get; private set; }
     public event Action? StateChanged;
+    /// <summary>Whether Dockmar is with us: in focus mode, with a Dockhand that knows about it.</summary>
+    public bool Visiting => _knowsFocus && _host.InFocus && _planner.Plan.DeckVisits;
 
     /// <summary>Switching off also removes Pensum from Dockhand, so its keys can't start the app any more.</summary>
     public void SetEnabled(bool on)
@@ -82,6 +85,7 @@ public sealed class DeckLink : IDisposable
             return;
         Send("actions", DeckKeys.Actions()); // only sent again when the language changed
         Send("lists/" + DeckKeys.Today, DeckKeys.TodayList(_planner));
+        Send("focus", new() { ["on"] = _host.InFocus, ["visits"] = _planner.Plan.DeckVisits, ["quiet"] = _planner.Plan.DeckQuiet });
         foreach (var (key, action) in _keys)
             Send($"instances/{Uri.EscapeDataString(key)}/state", DeckKeys.State(_planner, _host, action));
     }
@@ -110,6 +114,7 @@ public sealed class DeckLink : IDisposable
         _outbox = null;
         _keys.Clear();
         _sent.Clear();
+        _knowsFocus = false;
     }
 
     private async Task Run(CancellationToken ct)
@@ -236,7 +241,22 @@ public sealed class DeckLink : IDisposable
         {
             await foreach (var (path, body) in outbox.ReadAllAsync(ct).ConfigureAwait(false))
             {
-                await Call(HttpMethod.Put, $"apps/{App}/{path}", body, token, ct).ConfigureAwait(false);
+                try
+                {
+                    await Call(HttpMethod.Put, $"apps/{App}/{path}", body, token, ct).ConfigureAwait(false);
+                }
+                catch (HttpRequestException e) when (path == "focus" && e.StatusCode == HttpStatusCode.NotFound)
+                {
+                    continue; // an older Dockhand, which only has the keys
+                }
+                if (path == "focus")
+                    await Do(ct, () =>
+                    {
+                        if (_knowsFocus)
+                            return;
+                        _knowsFocus = true;
+                        StateChanged?.Invoke();
+                    }).ConfigureAwait(false);
             }
         }
         catch (Exception e) when (e is HttpRequestException or IOException or OperationCanceledException or RefusedException)

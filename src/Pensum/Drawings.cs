@@ -84,6 +84,9 @@ internal static class Otters
 {
     private static readonly Dictionary<string, Bitmap> Loaded = [];
 
+    /// <summary>Dockhand's otter, who comes to visit. The kit has him.</summary>
+    public static Bitmap Dockmar => OtterArt.Picture("dockmar-sit");
+
     public static Bitmap Calmilla(string pose)
     {
         if (!Loaded.TryGetValue(pose, out var picture))

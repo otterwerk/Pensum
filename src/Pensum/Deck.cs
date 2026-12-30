@@ -24,7 +24,7 @@ internal sealed partial class MainWindow : IDeckHost
             if (value is not null)
                 value.StateChanged += () =>
                 {
-                    if (_tab == Tab.Settings)
+                    if (_tab == Tab.Settings || Focused)
                         Draw();
                 };
             Draw();
@@ -72,6 +72,21 @@ internal sealed partial class MainWindow : IDeckHost
         Activate();
     }
 
+    private CheckBox DeckSwitch(string name, string text, bool on, Action<bool> set)
+    {
+        var box = new CheckBox { Name = name, Content = text, IsChecked = on };
+        box.IsCheckedChanged += (_, _) =>
+        {
+            if (box.IsChecked is not { } wanted || wanted == on)
+                return;
+            on = wanted;
+            set(wanted);
+            _planner.Save();
+            _deck?.Refresh();
+        };
+        return box;
+    }
+
     private Control DeckSection(DeckLink deck)
     {
         var heading = Heading(T("Keys on your deck", "Tasten auf deinem Deck"), 20);
@@ -84,6 +99,11 @@ internal sealed partial class MainWindow : IDeckHost
         };
         var column = Column(8, heading, Label(T("Keys for the current item, focus mode and the rest of your day, through Dockhand on this computer.",
             "Tasten für den aktuellen Eintrag, den Fokusmodus und den Rest deines Tages, über Dockhand auf diesem Computer."), color: "Dim"), on);
+        if (deck.Enabled)
+        {
+            column.Children.Add(DeckSwitch("Visits", T("The otters visit each other in focus mode", "Im Fokusmodus besuchen sich die Otter"), _planner.Plan.DeckVisits, v => _planner.Plan.DeckVisits = v));
+            column.Children.Add(DeckSwitch("Quiet", T("Fade the keys of other apps in focus mode", "Im Fokusmodus die Tasten anderer Apps abdunkeln"), _planner.Plan.DeckQuiet, v => _planner.Plan.DeckQuiet = v));
+        }
         var (text, color) = deck.State switch
         {
             DeckState.Searching => (T("Dockhand isn't running. The keys work as soon as it is.", "Dockhand läuft nicht. Sobald es läuft, funktionieren die Tasten."), "Dim"),
