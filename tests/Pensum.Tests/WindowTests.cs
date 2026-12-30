@@ -9,6 +9,7 @@ using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
 using Pensum.Core;
+using Pensum.Core.Dockhand;
 
 namespace Pensum.Tests;
 
@@ -215,6 +216,32 @@ public sealed class WindowTests
         w.GetVisualDescendants().OfType<Control>().Where(c => c.Classes.Contains("dim") && (all || c.Opacity < 1)).ToList();
 
     [Fact]
+    public Task Deck_keys_work_the_window_and_have_a_switch_in_the_settings() => On((w, p) =>
+    {
+        var keys = (IDeckHost)w;
+        keys.ToggleFocus();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(keys.InFocus);
+        Assert.Contains(Calmilla.Focus(), Words(w));
+        keys.ToggleFocus();
+        Assert.False(keys.InFocus);
+
+        Click(w, "TabWeek");
+        keys.CameUp();
+        Dispatcher.UIThread.RunJobs();
+        Assert.NotNull(Find<TextBox>(w, "What"));
+        keys.Thought();
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(Find<TextBox>(w, "Thought").IsFocused);
+
+        using var link = new DeckLink(p, w, work => Dispatcher.UIThread.Post(work), port: 1);
+        w.Deck = link;
+        Click(w, "TabSettings");
+        Assert.Contains("Control Pensum from my deck", Words(w));
+        Shot(w, "settings-deck");
+    });
+
+    [Fact]
     public Task An_item_can_be_dragged_onto_a_tab() => On((w, p) =>
     {
         var item = p.LaterThisWeek.First();
@@ -393,6 +420,8 @@ public sealed class WindowTests
             p.Plan.Language = language;
             var fresh = new MainWindow(p);
             fresh.Show();
+            using var link = new DeckLink(p, fresh, work => work(), port: 1);
+            fresh.Deck = link;
             foreach (var tab in Enum.GetValues<Tab>())
             {
                 fresh.Go(tab);

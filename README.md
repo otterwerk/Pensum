@@ -39,6 +39,8 @@ Pensum looks for new versions once a day and updates from inside the app. You ca
 **One thing at a time.** The day shows the current item large and what comes after it. When something comes up, Pensum
 remembers where you stopped. [Your day](docs/DAY.md)
 
+With Dockhand, the current item, focus mode and the room left today sit on your keys. [Keys on your deck](docs/DECK.md)
+
 **Not more than fits.** Each item has hours, and each day has the hours you really have for your own work. A guess says that
 it is one, and you can change it.
 
