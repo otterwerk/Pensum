@@ -52,7 +52,7 @@ internal sealed partial class MainWindow
     private Control DayPage()
     {
         var today = _planner.Today;
-        var (pose, line) = Focused && _planner.Now is not null ? ("focus", Calmilla.Focus(_planner)) : Calmilla.Today(_planner);
+        var (pose, line) = Focused && _planner.Now is not null ? ("focus", Calmilla.Focus()) : Calmilla.Today(_planner);
         var less = Button("Less", "−", () => _planner.MoreHoursToday(-.5)).Say(T("Fewer productive hours", "Weniger produktive Stunden"));
         var more = Button("More", "+", () => _planner.MoreHoursToday(.5)).Say(T("More productive hours", "Mehr produktive Stunden"));
         (less.MinHeight, less.Padding, more.MinHeight, more.Padding) = (28, new(9, 0), 28, new(9, 0));

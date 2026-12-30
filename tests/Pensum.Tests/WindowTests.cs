@@ -154,7 +154,7 @@ public sealed class WindowTests
         Assert.Empty(Faint(w));
         Click(w, "FocusMode");
         Assert.Contains("Your notes", Words(w));
-        Assert.Contains(Calmilla.Focus(p), Words(w));
+        Assert.Contains(Calmilla.Focus(), Words(w));
         var otter = Find<Image>(w, "Calmilla");
         Assert.Equal("focus", otter.Tag);
         Assert.NotEmpty(Faint(w));
