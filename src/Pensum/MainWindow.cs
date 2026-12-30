@@ -33,6 +33,7 @@ internal sealed partial class MainWindow : Window
     private bool _cameUp;
     private bool _focus;
     private Border _nav = new();
+    private LayoutTransformControl _navSize = new();
     private string _what = "", _where = "";
 
     public MainWindow(Planner planner, Connection? connection = null, Updates? updates = null)
@@ -102,7 +103,8 @@ internal sealed partial class MainWindow : Window
             nav.Children.Add(_updateLine);
         }
         nav.Children.Add(thought);
-        _nav = new Border { Child = nav }.Paint(Border.BackgroundProperty, "Mist");
+        _navSize = new() { Child = nav };
+        _nav = new Border { Child = _navSize }.Paint(Border.BackgroundProperty, "Mist");
         DockPanel.SetDock(_nav, Dock.Top);
         _page = new Panel();
         var whole = new Panel { Children = { new DockPanel { Children = { _nav, _page } } } };
@@ -149,6 +151,9 @@ internal sealed partial class MainWindow : Window
         // Nothing to focus on ends focus mode.
         _focus &= _planner.Now is not null;
         _nav.Classes.Set("dim", Focused);
+        // And smaller, which leaves the item more room.
+        if (Focused != _navSize.LayoutTransform is ScaleTransform)
+            _navSize.LayoutTransform = Focused ? new ScaleTransform(.75, .75) : null;
 
         // Where you are typing stays where you are typing.
         var typing = FocusManager?.GetFocusedElement() as TextBox;

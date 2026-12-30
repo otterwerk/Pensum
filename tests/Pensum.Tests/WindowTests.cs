@@ -152,7 +152,13 @@ public sealed class WindowTests
     {
         Assert.DoesNotContain("Your notes", Words(w));
         Assert.Empty(Faint(w));
+        double CardTop() => Find<Border>(w, "Focus").TranslatePoint(default, w)!.Value.Y;
+        Dispatcher.UIThread.RunJobs();
+        var before = CardTop();
         Click(w, "FocusMode");
+        Dispatcher.UIThread.RunJobs();
+        // The top bar and the header shrink, so the item starts much higher.
+        Assert.True(CardTop() < before - 100, $"{before} -> {CardTop()}");
         Assert.Contains("Your notes", Words(w));
         Assert.Contains(Calmilla.Focus(), Words(w));
         var otter = Find<Image>(w, "Calmilla");

@@ -49,6 +49,29 @@ internal sealed partial class MainWindow
         return new Border { Child = new Panel { Children = { wave, row } } }.Paint(Border.BackgroundProperty, "Soft");
     }
 
+    /// <summary>The header in focus mode: one low strip, so the item gets the room.</summary>
+    private Control FocusHero(string title, string pose, string line, double planned, double capacity)
+    {
+        var text = Row(14, Heading(title, 18), Label(T($"{Hours(planned)} planned of {Hours(capacity)}", $"{Hours(planned)} geplant von {Hours(capacity)}"), 14, color: "Dim"));
+        text.Margin = new(28, 0, 0, 0);
+        text.VerticalAlignment = VerticalAlignment.Center;
+
+        var otter = new Image { Name = "Calmilla", Tag = pose, Source = Otters.Calmilla(pose), Width = 76, Height = 76, Margin = new(12, 2, 22, 2) }.Say(T("Calmilla the otter", "Calmilla, der Otter"));
+        var row = new DockPanel();
+        DockPanel.SetDock(otter, Dock.Right);
+        row.Children.Add(otter);
+        if (_planner.Plan.CalmillaTalks)
+        {
+            var bubble = Card(Label(line, 14), radius: 12);
+            bubble.Padding = new(10, 6);
+            (bubble.Name, bubble.MaxWidth, bubble.VerticalAlignment) = ("Says", 420, VerticalAlignment.Center);
+            DockPanel.SetDock(bubble, Dock.Right);
+            row.Children.Add(bubble);
+        }
+        row.Children.Add(Dimmed(text));
+        return new Border { Child = row }.Paint(Border.BackgroundProperty, "Soft");
+    }
+
     private Control DayPage()
     {
         var today = _planner.Today;
@@ -61,6 +84,8 @@ internal sealed partial class MainWindow
         if (_planner.Day.Count(i => !i.Done && i.Colleague is null) > 1)
             help.Children.Add(Button("Wait", T("What can wait?", "Was kann warten?"), () => Ask(Help.Wait)));
         var hero = Hero(DayName(today), pose, line, _planner.PlannedToday, _planner.HoursOn(today), _planner.Day.Where(i => i.Colleague is null), hours, _planner.Day.Where(i => i.Guessed && !i.Done && i.Colleague is null).Sum(i => i.Hours), Focused ? null : help);
+        if (Focused && _planner.Now is not null)
+            hero = FocusHero(DayName(today), pose, line, _planner.PlannedToday, _planner.HoursOn(today));
 
         var top = Column(8);
         var main = Column(8);
