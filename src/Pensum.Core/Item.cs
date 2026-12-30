@@ -57,6 +57,12 @@ public sealed class Item
     /// <summary>The hours you set yourself. They win.</summary>
     public double? MyHours { get; set; }
     public bool Done { get; set; }
+    /// <summary>For whom or what it waits, empty when you didn't say, or null when it doesn't wait.</summary>
+    public string? Waiting { get; set; }
+    /// <summary>The day of this week you gave it, or null for any day.</summary>
+    public DateOnly? On { get; set; }
+    /// <summary>It arrived with a later look into Azure and you haven't opened it.</summary>
+    public bool New { get; set; }
     /// <summary>What you wrote down when something else came up.</summary>
     public string? StoppedAt { get; set; }
     /// <summary>Something that came up and is done before the rest.</summary>

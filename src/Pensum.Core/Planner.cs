@@ -20,6 +20,8 @@ public sealed class Plan
     public List<Release> Releases { get; set; } = [];
     /// <summary>How "Plan my day" picks, in your order.</summary>
     public List<Rule> Rules { get; set; } = [];
+    /// <summary>Whether the week shows its days.</summary>
+    public bool WeekDays { get; set; }
     /// <summary>The connection to Azure DevOps, or null while you try the app with samples.</summary>
     public AzureSettings? Azure { get; set; }
 }
@@ -40,8 +42,16 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     {
         if (Plan.Day == Today)
             return false;
+        // Not on the very first day of a plan, which has no yesterday.
+        var before = Plan.Day != default;
         Plan.Day = Today;
         Plan.Items.RemoveAll(i => i.Done);
+        LeftOver = before ? Day.Count(i => i.Colleague is null) : 0;
+        // What you gave a day is in your day when it comes.
+        foreach (var due in Plan.Items.Where(i => i.Place == Place.Week && i.Waiting is null && i.On <= Today).ToList())
+            Put(due, Place.Today);
+        _last = null;
+        Moved = null;
         foreach (var old in Plan.Special.Keys.Where(d => d < Today).ToList())
             Plan.Special.Remove(old);
         Change();
@@ -53,8 +63,20 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     /// <summary>Today's items in their order, done ones included.</summary>
     public IEnumerable<Item> Day => Plan.Items.Where(i => i.Place == Place.Today);
     /// <summary>The one to work on now.</summary>
-    public Item? Now => Day.FirstOrDefault(i => !i.Done);
-    public IEnumerable<Item> LaterThisWeek => Plan.Items.Where(i => i.Place == Place.Week && !i.Done);
+    public Item? Now => Day.FirstOrDefault(i => !i.Done && i.Colleague is null);
+    public IEnumerable<Item> LaterThisWeek => Plan.Items.Where(i => i.Place == Place.Week && !i.Done && i.Waiting is null);
+    public IEnumerable<Item> WaitingForOthers => Plan.Items.Where(i => i.Place == Place.Week && !i.Done && i.Waiting is not null);
+    /// <summary>What counts against your week: yours or free, and not waiting.</summary>
+    public IEnumerable<Item> WeekWork => Plan.Items.Where(i => i.Place != Place.Backlog && !i.Done && i.Waiting is null && i.Colleague is null);
+
+    /// <summary>How many items were still in your day when this one began.</summary>
+    public int LeftOver { get; private set; }
+
+    public void SeenLeftOver()
+    {
+        LeftOver = 0;
+        Change();
+    }
 
     /// <summary>One list of the backlog: what is free or yours first, by priority, then what colleagues have.</summary>
     public IEnumerable<Item> Backlog(string list) => Plan.Items.Where(i => i.InLists.Contains(list) && i.Place == Place.Backlog && !i.Done)
@@ -63,12 +85,12 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     public double HoursOn(DateOnly date) => Plan.Special.TryGetValue(date, out var h) ? h : Plan.Productive[((int)date.DayOfWeek + 6) % 7];
 
     /// <summary>Planned for today. What is done still took its time.</summary>
-    public double PlannedToday => Day.Sum(i => i.Hours);
+    public double PlannedToday => Day.Where(i => i.Colleague is null).Sum(i => i.Hours);
     public double RoomToday => HoursOn(Today) - PlannedToday;
 
     /// <summary>The productive hours from today to Friday.</summary>
     public double HoursThisWeek => Enumerable.Range(0, Math.Max(1, 5 - ((int)Today.DayOfWeek + 6) % 7)).Sum(d => HoursOn(Today.AddDays(d)));
-    public double PlannedThisWeek => Plan.Items.Where(i => i.Place != Place.Backlog && !i.Done).Sum(i => i.Hours);
+    public double PlannedThisWeek => WeekWork.Sum(i => i.Hours);
 
     public void MoreHoursToday(double by)
     {
@@ -76,15 +98,85 @@ public sealed class Planner(Plan plan, TimeProvider clock)
         Change();
     }
 
-    /// <summary>Puts an item at the end of that place.</summary>
-    public void Move(Item item, Place place)
+    private sealed record Was(Item Item, int Index, Place Place, bool Done, string? Waiting, DateOnly? On, bool CameUp, string? StoppedAt);
+    private List<Was>? _last;
+    private bool _together;
+
+    /// <summary>The last thing that was moved or ticked off, for the line with "Undo". Null when there is nothing to undo.</summary>
+    public (Item Item, int Count)? Moved { get; private set; }
+
+    private void Remember(Item item)
+    {
+        if (!_together || _last is null)
+            _last = [];
+        _last.Add(new(item, Plan.Items.IndexOf(item), item.Place, item.Done, item.Waiting, item.On, item.CameUp, item.StoppedAt));
+        Moved = (item, _last.Count);
+    }
+
+    /// <summary>Several moves that are undone in one go.</summary>
+    public void Together(Action moves)
+    {
+        (_last, _together) = ([], true);
+        moves();
+        _together = false;
+    }
+
+    public void Undo()
+    {
+        if (_last is null)
+            return;
+        foreach (var was in Enumerable.Reverse(_last))
+        {
+            if (!Plan.Items.Remove(was.Item))
+                continue;
+            Plan.Items.Insert(Math.Clamp(was.Index, 0, Plan.Items.Count), was.Item);
+            (was.Item.Place, was.Item.Done, was.Item.Waiting, was.Item.On, was.Item.CameUp, was.Item.StoppedAt) = (was.Place, was.Done, was.Waiting, was.On, was.CameUp, was.StoppedAt);
+        }
+        Forget();
+    }
+
+    public void Forget()
+    {
+        if (_last is null)
+            return;
+        (_last, Moved) = (null, null);
+        Change();
+    }
+
+    private void Put(Item item, Place place)
     {
         Plan.Items.Remove(item);
         Plan.Items.Add(item);
         item.Place = place;
-        item.CameUp = false;
+        (item.CameUp, item.Waiting, item.On) = (false, null, null);
         if (place == Place.Backlog)
             item.StoppedAt = null;
+    }
+
+    /// <summary>Puts an item at the end of that place.</summary>
+    public void Move(Item item, Place place)
+    {
+        Remember(item);
+        Put(item, place);
+        Change();
+    }
+
+    /// <summary>Gives an item a day of this week. Today's date puts it in your day.</summary>
+    public void SetDay(Item item, DateOnly? day)
+    {
+        Remember(item);
+        Put(item, day == Today ? Place.Today : Place.Week);
+        if (day > Today)
+            item.On = day;
+        Change();
+    }
+
+    /// <summary>Sets an item aside until somebody or something else is ready.</summary>
+    public void Wait(Item item, string forWhat)
+    {
+        Remember(item);
+        Put(item, Place.Week);
+        item.Waiting = forWhat.Trim();
         Change();
     }
 
@@ -93,12 +185,13 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     {
         Plan.Items.Remove(item);
         Plan.Items.Insert(0, item);
-        (item.Place, item.Done) = (Place.Today, false);
+        (item.Place, item.Done, item.Waiting, item.On) = (Place.Today, false, null, null);
         Change();
     }
 
     public void SetDone(Item item, bool done)
     {
+        Remember(item);
         item.Done = done;
         if (done)
             item.StoppedAt = null;
@@ -139,8 +232,10 @@ public sealed class Planner(Plan plan, TimeProvider clock)
     /// <summary>Puts the current item behind the others of today.</summary>
     public void NotNow()
     {
-        if (Now is { } now)
-            Move(now, Place.Today);
+        if (Now is not { } now)
+            return;
+        Put(now, Place.Today);
+        Change();
     }
 
     public void Save() => Change();

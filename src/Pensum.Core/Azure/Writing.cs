@@ -67,6 +67,52 @@ public sealed partial class Connection
         return done;
     }
 
+    /// <summary>Turns a thought into a work item that is assigned to you. Where it is in your plan stays.</summary>
+    public async Task<bool> MakeWorkItem(Item thought, string project, string type)
+    {
+        if (!Writes || Client() is not { } client || Settings is not { } settings || thought.Kind != Kind.Thought || thought.Sample
+            || string.IsNullOrWhiteSpace(project) || string.IsNullOrWhiteSpace(type))
+            return false;
+        // A second click while the first one is on its way must not make a second item.
+        if (!_making.Add(thought.Id))
+            return false;
+        await _turn.WaitAsync();
+        try
+        {
+            var made = Sync.Read(await client.Create(project.Trim(), type.Trim(), new Dictionary<string, string>
+            {
+                ["System.Title"] = thought.Title,
+                ["System.AssignedTo"] = settings.MyAccount,
+            }), settings);
+            (thought.Kind, thought.Number, thought.Type, thought.Project, thought.Link, thought.InLists) = (made.Kind, made.Number, made.Type, made.Project, made.Link, [Lists.Mine]);
+            Take(thought, made);
+            (settings.NewProject, settings.NewType, Refused) = (made.Project, made.Type ?? type.Trim(), null);
+            planner.Save();
+            return true;
+        }
+        catch (AzureException e)
+        {
+            Refused = $"{thought.Title}: {Reason(e)}";
+            return false;
+        }
+        finally
+        {
+            _making.Remove(thought.Id);
+            _turn.Release();
+            Changed?.Invoke();
+        }
+    }
+
+    private readonly HashSet<int> _making = [];
+
+    private static string Reason(AzureException e) => e.Problem switch
+    {
+        AzureProblem.NotAllowed => "403",
+        AzureProblem.Offline => "offline",
+        AzureProblem.Token => "401",
+        _ => e.Message,
+    };
+
     /// <summary>Does what one of your buttons says. <paramref name="comment"/> is used by buttons that ask.</summary>
     public async Task<bool> Press(Item item, ActionButton button, string comment = "")
     {
@@ -133,13 +179,7 @@ public sealed partial class Connection
         catch (AzureException e)
         {
             _refused.Add(number);
-            Refused = $"{item.Title}: " + (e.Problem switch
-            {
-                AzureProblem.NotAllowed => "403",
-                AzureProblem.Offline => "offline",
-                AzureProblem.Token => "401",
-                _ => e.Message,
-            });
+            Refused = $"{item.Title}: {Reason(e)}";
             return false;
         }
         finally

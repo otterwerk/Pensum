@@ -25,6 +25,39 @@ public sealed class AzureTests
         Assert.Null(await _connection.AddQuery(FakeAzure.Address));
     }
 
+    [Fact]
+    public async Task What_arrives_later_is_marked_as_new()
+    {
+        await Connected();
+        Assert.DoesNotContain(_planner.Plan.Items, i => i.New);
+        _azure.Items[9] = FakeAzure.Item("Bug", "Arrived later", "New", null);
+        _azure.InQuery.Add(9);
+        await _connection.Refresh();
+        Assert.Equal(9, Assert.Single(_planner.Plan.Items, i => i.New).Number);
+    }
+
+    [Fact]
+    public async Task A_thought_becomes_a_work_item_only_when_changes_are_allowed()
+    {
+        await Connected();
+        var thought = _planner.Think("Tidy up the test data", Place.Week)!;
+        Assert.False(await _connection.MakeWorkItem(thought, "Shop", "Task"));
+        Assert.DoesNotContain(_azure.Asked, r => r.RequestUri!.AbsolutePath.Contains('$'));
+
+        _planner.Plan.Azure!.Writes = true;
+        _azure.Refuse = "No such type";
+        Assert.False(await _connection.MakeWorkItem(thought, "Shop", "Tsak"));
+        Assert.Equal(Kind.Thought, thought.Kind);
+        Assert.Contains("No such type", _connection.Refused);
+
+        _azure.Refuse = null;
+        Assert.True(await _connection.MakeWorkItem(thought, "Shop", "Task"));
+        await _connection.Refresh();
+        Assert.Equal((Kind.Task, Place.Week, true), (thought.Kind, thought.Place, thought.Mine));
+        Assert.Same(thought, Assert.Single(_planner.Plan.Items, i => i.Title == "Tidy up the test data"));
+        Assert.Null(_connection.Refused);
+    }
+
     [Theory]
     [InlineData("contoso", "contoso")]
     [InlineData("https://dev.azure.com/contoso/Shop", "contoso")]

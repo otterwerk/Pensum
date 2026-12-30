@@ -1,6 +1,8 @@
 using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Headless;
+using Avalonia.Input;
+using Avalonia.Input.Raw;
 using Avalonia.Interactivity;
 using Avalonia.Media.Imaging;
 using Avalonia.Styling;
@@ -51,7 +53,13 @@ public sealed class WindowTests
         Dispatcher.UIThread.RunJobs();
     }
 
-    private static IEnumerable<string> Words(Window w) => w.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").Where(t => t.Any(char.IsLetter));
+    private static IEnumerable<string> Words(Window w)
+    {
+        Dispatcher.UIThread.RunJobs();
+        return Visible(w);
+    }
+
+    private static IEnumerable<string> Visible(Window w) => w.GetVisualDescendants().OfType<TextBlock>().Where(t => t.IsEffectivelyVisible).Select(t => t.Text ?? "").Where(t => t.Any(char.IsLetter));
 
     private static void Shot(Window w, string name)
     {
@@ -67,6 +75,54 @@ public sealed class WindowTests
         }
         Application.Current!.RequestedThemeVariant = ThemeVariant.Default;
     }
+
+    [Fact]
+    public Task Waiting_days_search_and_undo_work_from_the_window() => On((w, p) =>
+    {
+        var item = p.LaterThisWeek.First();
+        Click(w, "TabWeek");
+        Click(w, "Open" + item.Id);
+        Click(w, "WaitStart");
+        Find<TextBox>(w, "ForWhat").Text = "Sam";
+        Click(w, "WaitOk");
+        Assert.Equal("Sam", item.Waiting);
+        Assert.Contains("Waiting for others", Words(w));
+        Shot(w, "week-waiting");
+        Click(w, "Undo");
+        Assert.Null(item.Waiting);
+
+        Click(w, "WeekDays");
+        var tomorrow = p.Today.AddDays(1);
+        Click(w, "Open" + item.Id);
+        Click(w, "Day" + (int)tomorrow.DayOfWeek + "x");
+        Assert.Equal(tomorrow, item.On);
+        Click(w, "Close");
+        Shot(w, "week-days");
+
+        Click(w, "TabBacklog");
+        var hidden = p.Plan.Items.First(i => i.Place == Place.Backlog && !i.Done && !p.Backlog(p.ShownLists.First()).Contains(i));
+        Find<TextBox>(w, "Find").Text = hidden.Title;
+        Assert.Contains("Found in all lists", Words(w));
+        Assert.Contains(hidden.Title, Words(w));
+        Find<TextBox>(w, "Find").Text = "e";
+        Words(w);
+        Shot(w, "search");
+        Find<TextBox>(w, "Find").Text = "nothing has this name";
+        Assert.Contains("Nothing found.", Words(w));
+    });
+
+    [Fact]
+    public Task An_item_can_be_dragged_onto_a_tab() => On((w, p) =>
+    {
+        var item = p.LaterThisWeek.First();
+        var tab = Find<Button>(w, "TabDay");
+        var at = tab.TranslatePoint(new(tab.Bounds.Width / 2, tab.Bounds.Height / 2), w)!.Value;
+        var data = new DataTransfer();
+        data.Add(DataTransferItem.Create(DataFormat.CreateStringApplicationFormat("pensum-item"), item.Id.ToString()));
+        foreach (var step in new[] { RawDragEventType.DragEnter, RawDragEventType.DragOver, RawDragEventType.Drop })
+            w.DragDrop(at, step, data, DragDropEffects.Move);
+        Assert.Equal(Place.Today, item.Place);
+    });
 
     [Fact]
     public Task The_day_shows_the_current_item_and_done_moves_on() => On((w, p) =>

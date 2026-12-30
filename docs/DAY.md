@@ -13,9 +13,19 @@ half an hour for a review or a thought. Click the hours to set your own.
 **Productive hours** are what is left for your own work without meetings. Set them for each weekday in the settings, or for
 today with − and +. You can plan more than fits. Pensum says so and never stops you.
 
+## Moving things
+
+Use the buttons, or drag an item onto a part of the page or onto the Day, Week or Backlog tab. After a move, **Undo** at the
+bottom takes it back.
+
+## The week
+
+**With days** shows the days that are left. Drag an item onto a day, or open it and pick one. When that day comes, the item
+is in your day. **Waiting for someone**, in an item's details, sets it aside; it doesn't count against your week.
+
 ## A new day
 
-What is done leaves your plan. Everything else stays where it was.
+What is done leaves your plan. Everything else stays where it was, and Pensum says how much is left from before.
 
 ## Plan my day
 
@@ -30,3 +40,13 @@ weeks. Behind **Why these?** you can sort them and switch them off. They are fix
 A release is a shared query with a date that only you see. In sample mode there is one to look at. Once connected, add yours
 in the settings. Releases are on top of the backlog, the next one first. Each says how much open work it has for you or still
 free, and how many productive hours are left before the date, after what earlier releases need.
+
+## The backlog
+
+Search looks through all lists. The type filter narrows what you see. **New** marks what turned up in a list since it was
+last read, until you open it.
+
+## A thought that is real work
+
+Once connected and allowed to change items, open a thought and choose a project and type to create it in Azure DevOps. It
+is assigned to you.

@@ -58,7 +58,7 @@ public static class Planning
     /// <summary>What would be good to add to today, until the day is full. Up to six, two of them may be too much.</summary>
     public static List<Suggestion> ForToday(Planner p)
     {
-        var free = p.Plan.Items.Where(i => !i.Done && !i.Gone && i.Colleague is null && i.Place != Place.Today).ToList();
+        var free = p.Plan.Items.Where(i => !i.Done && !i.Gone && i.Colleague is null && i.Waiting is null && i.Place != Place.Today).ToList();
         List<Suggestion> picked = [];
         var used = p.PlannedToday;
         foreach (var rule in Rules(p.Plan).Where(r => r.On))
@@ -101,7 +101,7 @@ public static class Planning
         var over = -p.RoomToday;
         int Ease(Item i) => i.Kind == Kind.Review || i.Priority == 1 || Soon(p, i) ? 0 : i.Kind == Kind.Thought ? 5 : i.Priority ?? 4;
         var now = p.Now;
-        return [.. p.Day.Where(i => !i.Done && i != now).OrderByDescending(Ease).Select(item =>
+        return [.. p.Day.Where(i => !i.Done && i != now && i.Colleague is null).OrderByDescending(Ease).Select(item =>
         {
             var pick = Ease(item) > 0 && over > 0;
             if (pick)

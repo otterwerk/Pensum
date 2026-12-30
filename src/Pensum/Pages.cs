@@ -57,14 +57,23 @@ internal sealed partial class MainWindow
         (less.MinHeight, less.Padding, more.MinHeight, more.Padding) = (28, new(9, 0), 28, new(9, 0));
         var hours = Row(6, less, Label(Hours(_planner.HoursOn(today)), 16, FontWeight.Medium), more, Label(T("productive hours", "produktiven Stunden"), 16));
         var help = Row(8, Button("PlanDay", T("Plan my day", "Meinen Tag planen"), () => Ask(Help.Plan)));
-        if (_planner.Day.Count(i => !i.Done) > 1)
+        if (_planner.Day.Count(i => !i.Done && i.Colleague is null) > 1)
             help.Children.Add(Button("Wait", T("What can wait?", "Was kann warten?"), () => Ask(Help.Wait)));
-        var hero = Hero(DayName(today), pose, line, _planner.PlannedToday, _planner.HoursOn(today), _planner.Day, hours, _planner.Day.Where(i => i.Guessed && !i.Done).Sum(i => i.Hours), help);
+        var hero = Hero(DayName(today), pose, line, _planner.PlannedToday, _planner.HoursOn(today), _planner.Day.Where(i => i.Colleague is null), hours, _planner.Day.Where(i => i.Guessed && !i.Done && i.Colleague is null).Sum(i => i.Hours), help);
 
         var main = Column(8);
+        if (_planner.LeftOver > 0)
+        {
+            var left = _planner.LeftOver;
+            main.Children.Add(Card(Row(10, Label(left == 1 ? T("Good morning. One thing is still here from yesterday.", "Guten Morgen. Eine Sache ist von gestern noch da.")
+                : T($"Good morning. {left} things are still here from yesterday.", $"Guten Morgen. {left} Dinge sind von gestern noch da."), 14),
+                Button("SeenLeftOver", "OK", _planner.SeenLeftOver)), "Soft", "Line", 9));
+        }
+        foreach (var taken in _planner.Day.Where(i => !i.Done && i.Colleague is not null).ToList())
+            main.Children.Add(ItemRow(taken, [("LetGo", "OK", () => _planner.Move(taken, Place.Backlog))], check: false));
         if (_help == Help.None && _planner.Now is { } now)
             main.Children.Add(NowCard(now));
-        var rest = _planner.Day.Where(i => !i.Done).Skip(1).ToList();
+        var rest = _planner.Day.Where(i => !i.Done && i.Colleague is null).Skip(1).ToList();
         if (_help != Help.None)
             main.Children.Add(HelpPanel());
         else if (rest.Count > 0)
@@ -81,26 +90,96 @@ internal sealed partial class MainWindow
         if (_help == Help.None && !_planner.Day.Any())
             main.Children.Add(Label(T("Nothing in your day yet. Take something from your week or the backlog.", "Noch nichts in deinem Tag. Nimm etwas aus der Woche oder dem Backlog."), color: "Dim"));
 
+        Zone(main, i => _planner.Move(i, Place.Today));
         var side = Column(8, Heading(T("Next in your week", "Als Nächstes in der Woche"), 18));
         side.Children.AddRange(_planner.LaterThisWeek.Select(i => ItemRow(i, [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today))])));
         if (!_planner.LaterThisWeek.Any())
             side.Children.Add(Label(T("Nothing else this week.", "Sonst nichts diese Woche."), color: "Dim"));
+        Zone(side, i => _planner.Move(i, Place.Week));
         return Page(hero, main, side);
     }
 
     private Control WeekPage()
     {
-        var items = _planner.Plan.Items.Where(i => i.Place != Place.Backlog && !i.Done).OrderBy(i => i.Place == Place.Week).ToList();
+        var items = _planner.WeekWork.OrderBy(i => i.Place == Place.Week).ToList();
+        var days = _planner.Plan.WeekDays;
         var hours = Label(T($"{Hours(_planner.HoursThisWeek)} until Friday", $"{Hours(_planner.HoursThisWeek)} bis Freitag"), 16, FontWeight.Medium);
         var room = _planner.HoursThisWeek - _planner.PlannedThisWeek;
-        var hero = Hero(T("This week", "Diese Woche"), room < 0 ? "breathe" : "tea", Calmilla.Week(_planner), _planner.PlannedThisWeek, _planner.HoursThisWeek, items, hours, items.Where(i => i.Guessed).Sum(i => i.Hours));
+        var show = Button("WeekDays", days ? T("Without days", "Ohne Tage") : T("With days", "Mit Tagen"), () =>
+        {
+            _planner.Plan.WeekDays = !days;
+            _planner.Save();
+        });
+        var hero = Hero(T("This week", "Diese Woche"), room < 0 ? "breathe" : "tea", Calmilla.Week(_planner), _planner.PlannedThisWeek, _planner.HoursThisWeek, items, hours, items.Where(i => i.Guessed).Sum(i => i.Hours), Row(8, show));
+
+        var waiting = Column(8, Sub(T("Waiting for others", "Warten auf andere")));
+        waiting.Children.AddRange(_planner.WaitingForOthers.Select(i => ItemRow(i,
+            [("Ready", T("Resume", "Weiter"), () => _planner.Move(i, Place.Week))])));
+        if (!_planner.WaitingForOthers.Any())
+            waiting.Children.Add(Label(T("You are not waiting for anyone.", "Du wartest auf niemanden."), color: "Dim"));
+
+        if (days)
+            return WeekByDays(hero, waiting);
 
         var today = Column(8, Sub(T("Today", "Heute")));
         today.Children.AddRange(_planner.Day.Where(i => !i.Done).Select(i => ItemRow(i, [("Later", T("Not today", "Nicht heute"), () => _planner.Move(i, Place.Week))])));
         var later = Column(8, Sub(T("Later this week", "Später in dieser Woche")));
         later.Children.AddRange(_planner.LaterThisWeek.Select(i => ItemRow(i,
             [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today)), ("Back", T("Back", "Zurück"), () => _planner.Move(i, Place.Backlog))])));
-        return Page(hero, today, later);
+        Zone(today, i => _planner.Move(i, Place.Today));
+        Zone(later, i => _planner.Move(i, Place.Week));
+        var left = Column(8, today, later);
+        return Page(hero, left, waiting);
+    }
+
+    /// <summary>The days of the week that are left, today first.</summary>
+    private IEnumerable<DateOnly> DaysLeftThisWeek() => Enumerable.Range(0, Math.Max(1, 5 - ((int)_planner.Today.DayOfWeek + 6) % 7)).Select(d => _planner.Today.AddDays(d));
+
+    private Control WeekByDays(Control hero, Control waiting)
+    {
+        var days = DaysLeftThisWeek().ToList();
+        var columns = new Grid { ColumnSpacing = 10 };
+        foreach (var day in days)
+        {
+            var today = day == _planner.Today;
+            var items = (today ? _planner.Day.Where(i => !i.Done && i.Colleague is null) : _planner.LaterThisWeek.Where(i => i.On == day)).ToList();
+            var sum = items.Sum(i => i.Hours);
+            var column = Column(7, Label(today ? T("Today", "Heute") : DayName(day), 16, FontWeight.Medium),
+                Label(T($"{Hours(sum)} of {Hours(_planner.HoursOn(day))}", $"{Hours(sum)} von {Hours(_planner.HoursOn(day))}"), 13, color: sum > _planner.HoursOn(day) ? "Over" : "Dim"),
+                new Meter([.. items.Select(i => (i.Kind.ToString(), i.Hours))], _planner.HoursOn(day)));
+            column.Children.AddRange(items.Select(SmallCard));
+            var box = Card(column, today ? "Soft" : "Card", today ? "Edge" : "Line", 9);
+            (box.Name, box.MinHeight, box.VerticalAlignment) = ("Column" + (int)day.DayOfWeek, 180, VerticalAlignment.Stretch);
+            var date = day;
+            Zone(box, i => _planner.SetDay(i, date));
+            columns.ColumnDefinitions.Add(new(GridLength.Star));
+            Grid.SetColumn(box, columns.ColumnDefinitions.Count - 1);
+            columns.Children.Add(box);
+        }
+        var any = Column(8, Sub(T("Any day", "Irgendwann")));
+        any.Children.AddRange(_planner.LaterThisWeek.Where(i => i.On is null).Select(i => ItemRow(i,
+            [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today)), ("Back", T("Back", "Zurück"), () => _planner.Move(i, Place.Backlog))])));
+        if (!_planner.LaterThisWeek.Any(i => i.On is null))
+            any.Children.Add(Label(T("Everything has a day.", "Alles hat einen Tag."), color: "Dim"));
+        Zone(any, i => _planner.Move(i, Place.Week));
+        var under = new Grid { ColumnDefinitions = new("3*,2*"), ColumnSpacing = 24, Children = { any, waiting } };
+        Grid.SetColumn(waiting, 1);
+        var all = Column(16, columns, under);
+        all.Margin = new(24, 16, 24, 24);
+        DockPanel.SetDock(hero, Dock.Top);
+        return new DockPanel { Children = { hero, Scroll("Page", all) } };
+    }
+
+    /// <summary>An item in the column of a day: its name and hours. A click opens it, where the day can be changed.</summary>
+    private Control SmallCard(Item item)
+    {
+        var inside = Column(3, Label(item.Title, 13.5, FontWeight.Medium), Label($"{Below(item)} · {Hours(item.Hours)}", 12, color: "Dim"));
+        var open = Plain("Open" + item.Id, inside, () => Open(item)).Say(item.Title);
+        (open.HorizontalAlignment, open.Padding) = (HorizontalAlignment.Stretch, new(7, 5));
+        var card = Card(open);
+        card.Padding = new(0);
+        Draggable(card, item);
+        return card;
     }
 
     /// <summary>A header over two columns.</summary>
@@ -151,6 +230,7 @@ internal sealed partial class MainWindow
         if (!_cameUp)
             card.Children.AddRange(AzureActions(item));
         var border = Card(card, border: "Edge", radius: 13);
+        Draggable(border, item);
         (border.BorderThickness, border.Padding) = (new(2), new(18, 14));
         return border;
     }
@@ -210,6 +290,10 @@ internal sealed partial class MainWindow
         if (item.Done)
             title.TextDecorations = TextDecorations.Strikethrough;
         var below = item.Colleague is { } who ? T($"{Below(item)} · {who} has it", $"{Below(item)} · bei {who}") : Below(item);
+        if (item.Waiting is { Length: > 0 } waits)
+            below += T($" · waiting for {waits}", $" · wartet auf {waits}");
+        if (item.New)
+            below = T("New · ", "Neu · ") + below;
         if (item.Gone && !item.Done)
             below += T(" · in none of your lists any more", " · in keiner deiner Listen mehr");
         if (Planning.ReleaseOf(_planner, item) is { } release)
@@ -220,6 +304,8 @@ internal sealed partial class MainWindow
         row.Children.Add(open);
         var card = Card(row);
         card.Padding = new(8, 4);
+        if (item.Colleague is null && !item.Done)
+            Draggable(card, item);
         return card;
     }
 

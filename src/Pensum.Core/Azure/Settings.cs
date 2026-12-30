@@ -13,6 +13,11 @@ public sealed class AzureSettings
     public string MyAccount { get; set; } = "";
     /// <summary>Whether Pensum may change items. Off until you say so.</summary>
     public bool Writes { get; set; }
+    /// <summary>The lists that have been read at least once.</summary>
+    public HashSet<string> ReadLists { get; set; } = [];
+    /// <summary>Where the last work item from a thought went.</summary>
+    public string NewProject { get; set; } = "";
+    public string NewType { get; set; } = "Task";
     /// <summary>Your own buttons.</summary>
     public List<ActionButton> Buttons { get; set; } = [];
     /// <summary>When the token stops working, as you entered it. Azure doesn't tell an app.</summary>

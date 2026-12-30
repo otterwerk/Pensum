@@ -9,6 +9,8 @@ public sealed class Found
 {
     public Dictionary<(bool Review, int Number), Item> Items { get; } = [];
     public Dictionary<string, string> NumberFields { get; set; } = [];
+    /// <summary>The lists that were asked for.</summary>
+    public List<string> Lists { get; } = [];
     /// <summary>Lists that could not be read, with why. Their items stay as they were.</summary>
     public Dictionary<string, AzureProblem> Failed { get; } = [];
 }
@@ -30,6 +32,7 @@ public static partial class Sync
         // One query that fails, because it was deleted or changed, must not take the others with it.
         async Task Try(string list, Func<Task> read)
         {
+            found.Lists.Add(list);
             try { await read(); }
             catch (AzureException e) when (e.Problem is AzureProblem.NotFound or AzureProblem.NotAllowed or AzureProblem.Other)
             {
@@ -137,6 +140,8 @@ public static partial class Sync
                 if (Finished.Contains(fresh.State) || fresh.InLists.Count == 0)
                     continue;
                 fresh.Id = next++;
+                // New is what turns up in a list that was read before. A list you just added would mark everything.
+                fresh.New = fresh.InLists.Any(plan.Azure.ReadLists.Contains);
                 plan.Items.Add(fresh);
                 continue;
             }
@@ -158,6 +163,7 @@ public static partial class Sync
             item.InLists = [];
             item.Gone = true;
         }
+        plan.Azure.ReadLists.UnionWith(found.Lists.Where(l => !found.Failed.ContainsKey(l)));
         plan.Items.RemoveAll(i => i.Kind != Kind.Thought && i.InLists.Count == 0 && i.Place == Place.Backlog);
         planner.Save();
     }
