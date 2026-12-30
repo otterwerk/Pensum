@@ -4,6 +4,8 @@ using Avalonia.Input;
 using Avalonia.Layout;
 using Avalonia.Media;
 using Avalonia.Styling;
+using Avalonia.Threading;
+using Avalonia.VisualTree;
 using Pensum.Core;
 using OtterKit;
 using OtterKit.Ui;
@@ -52,6 +54,7 @@ internal sealed partial class MainWindow : Window
                 Draw();
             }
         };
+        Closing += (_, _) => WriteNotes();
         Build();
     }
 
@@ -136,6 +139,9 @@ internal sealed partial class MainWindow : Window
             _tabs.Children.Add(button);
         }
 
+        // Where you are typing stays where you are typing.
+        var typing = FocusManager?.GetFocusedElement() as TextBox;
+        var (field, caret) = typing is not null && _page.IsVisualAncestorOf(typing) ? (typing.Name, typing.CaretIndex) : (null, 0);
         // Keeps the place in a long list
         var offsets = Scrolls(_page).Select(s => (s.Name, s.Offset)).ToList();
         var view = _tab switch { Tab.Day => DayPage(), Tab.Week => WeekPage(), Tab.Backlog => BacklogPage(), _ => SettingsPage() };
@@ -158,6 +164,14 @@ internal sealed partial class MainWindow : Window
         foreach (var scroll in Scrolls(_page))
             if (offsets.FirstOrDefault(o => o.Name == scroll.Name) is { Name: not null } old)
                 scroll.Offset = old.Offset;
+        if (field is not null)
+            Dispatcher.UIThread.Post(() =>
+            {
+                if (_page.GetVisualDescendants().OfType<TextBox>().FirstOrDefault(b => b.Name == field) is not { } again)
+                    return;
+                again.Focus();
+                again.CaretIndex = Math.Min(caret, again.Text?.Length ?? 0);
+            }, DispatcherPriority.Input);
     }
 
     private static IEnumerable<ScrollViewer> Scrolls(Control root) => root switch

@@ -11,6 +11,13 @@ public static class Lists
     public const string Next = "next", Mine = "mine", Reviews = "reviews", Thoughts = "thoughts";
 }
 
+/// <summary>One line of an item's checklist.</summary>
+public sealed class Step
+{
+    public string Text { get; set; } = "";
+    public bool Done { get; set; }
+}
+
 /// <summary>One thing to do.</summary>
 public sealed class Item
 {
@@ -57,6 +64,10 @@ public sealed class Item
     /// <summary>The hours you set yourself. They win.</summary>
     public double? MyHours { get; set; }
     public bool Done { get; set; }
+    /// <summary>Your own words about it. Only on this computer.</summary>
+    public string Notes { get; set; } = "";
+    /// <summary>Your own checklist for it. Only on this computer.</summary>
+    public List<Step> Steps { get; set; } = [];
     /// <summary>For whom or what it waits, empty when you didn't say, or null when it doesn't wait.</summary>
     public string? Waiting { get; set; }
     /// <summary>The day of this week you gave it, or null for any day.</summary>

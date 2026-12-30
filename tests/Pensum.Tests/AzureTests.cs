@@ -26,6 +26,19 @@ public sealed class AzureTests
     }
 
     [Fact]
+    public async Task Notes_stay_when_you_connect_with_a_new_token()
+    {
+        await Connected();
+        Number(1).Notes = "Happens with two carts";
+        _connection.Disconnect();
+        Assert.DoesNotContain(_planner.Plan.Items, i => i.Number == 1);
+        await Connected();
+        Assert.Equal("Happens with two carts", Number(1).Notes);
+        // Your notes never go to Azure.
+        Assert.Empty(_azure.Changes);
+    }
+
+    [Fact]
     public async Task What_arrives_later_is_marked_as_new()
     {
         await Connected();

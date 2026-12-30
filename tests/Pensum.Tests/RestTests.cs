@@ -77,6 +77,26 @@ public sealed class RestTests
     }
 
     [Fact]
+    public void Notes_and_steps_come_back_with_the_item()
+    {
+        var (p, clock) = New();
+        var item = p.Think("Bug", Place.Today)!;
+        (item.Kind, item.Number, item.Notes) = (Kind.Bug, 7, "Only on Windows");
+        p.AddStep(item, " Reproduce it ", done: true);
+        p.AddStep(item, "  ");
+        p.SetDone(item, true);
+        clock.Now = Monday.AddDays(1);
+        p.NewDay();
+        Assert.Empty(p.Plan.Items);
+        // Reopened later
+        var again = new Item { Kind = Kind.Bug, Number = 7 };
+        p.Plan.Restore(again);
+        Assert.Equal("Only on Windows", again.Notes);
+        Assert.Equal(("Reproduce it", true), (Assert.Single(again.Steps).Text, again.Steps[0].Done));
+        Assert.Empty(p.Plan.Kept);
+    }
+
+    [Fact]
     public void What_a_colleague_took_does_not_fill_your_day()
     {
         var (p, _) = New();

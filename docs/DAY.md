@@ -50,3 +50,11 @@ last read, until you open it.
 
 Once connected and allowed to change items, open a thought and choose a project and type to create it in Azure DevOps. It
 is assigned to you.
+
+## The item you are on
+
+It has the most room on the Day page: its description and latest comments next to your own **checklist** and **notes**.
+*Show less* makes it small again. Every other item has the same checklist and notes in its details.
+
+- Type a step and press Enter. *Already done* adds it ticked, for what you did before you wrote it down.
+- Notes and steps are only on your computer and never go to Azure DevOps. They come back when a finished item is reopened.
