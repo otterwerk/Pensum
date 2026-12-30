@@ -54,8 +54,8 @@ is assigned to you.
 ## The item you are on
 
 It sits at the top of the Day page. **Focus mode** gives it the room: its description and latest comments next to your
-own **checklist** and **notes**. The top bar and header shrink, everything else dims, and Calmilla puts on her headphones and works along.
-Point at something dimmed, or type in it, and it is back in full, so a passing thought can still be written down.
+own **checklist** and **notes**. The lists and numbers go away, the top bar shrinks and fades, and Calmilla puts on her headphones and works along.
+Point at the top bar, or type in it, and it is back in full, so a passing thought can still be written down.
 *Leave focus mode* or Esc ends it. Every other item has the same checklist and notes in its details.
 
 - Type a step and press Enter. *Already done* adds it ticked, for what you did before you wrote it down.

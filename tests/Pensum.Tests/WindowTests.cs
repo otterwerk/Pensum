@@ -164,7 +164,11 @@ public sealed class WindowTests
         var otter = Find<Image>(w, "Calmilla");
         Assert.Equal("focus", otter.Tag);
         Assert.NotEmpty(Faint(w));
-        Assert.All(Faint(w), c => Assert.Equal(.35, c.Opacity, 3));
+        // No lists and no numbers: only the item and Calmilla.
+        var shown = Words(w);
+        foreach (var gone in new[] { "After that", "Next in your week", "planned of", "Plan my day" })
+            Assert.DoesNotContain(shown, t => t.Contains(gone));
+        Assert.All(Faint(w), c => Assert.Equal(.2, c.Opacity, 3));
         Assert.DoesNotContain(Faint(w), c => c == Find<Border>(w, "Focus") || c.IsVisualAncestorOf(Find<Border>(w, "Focus")) || c.IsVisualAncestorOf(Find<Image>(w, "Calmilla")));
         Shot(w, "focus");
         Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
@@ -181,7 +185,25 @@ public sealed class WindowTests
         Click(w, "TabWeek");
         Assert.Empty(Faint(w));
         Click(w, "TabDay");
-        Assert.NotEmpty(Faint(w));
+        Assert.NotEmpty(Faint(w, all: true));
+
+        // The buttons sit under the item: Done on the right, stepping away on the left.
+        Dispatcher.UIThread.RunJobs();
+        Point At(string name) => Find<Button>(w, name).TranslatePoint(default, w)!.Value;
+        Assert.True(At("Done").Y > Find<TextBox>(w, "NowNotes").TranslatePoint(default, w)!.Value.Y);
+        Assert.True(At("Done").X > At("NotNow").X + 300);
+        // Only the item scrolls, so the card and the buttons stay where they are.
+        var scroll = Find<ScrollViewer>(w, "Page");
+        Assert.True(Find<Border>(w, "Focus").IsVisualAncestorOf(scroll));
+        Find<TextBox>(w, "NowNotes").Text = string.Join('\n', Enumerable.Repeat("A long note", 40));
+        Dispatcher.UIThread.RunJobs();
+        Assert.True(scroll.Extent.Height > scroll.Viewport.Height);
+        Assert.True(At("Done").Y < w.ClientSize.Height);
+        Find<TextBox>(w, "NowNotes").Text = "";
+
+        Click(w, "CameUp");
+        Assert.NotNull(Find<TextBox>(w, "What"));
+        Click(w, "CameUpCancel");
 
         w.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
         Dispatcher.UIThread.RunJobs();

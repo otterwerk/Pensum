@@ -74,8 +74,8 @@ internal static class Look
         app.Styles.Add(new Style(x => x.Is<Window>()) { Setters = { new Setter(Window.FontFamilyProperty, Text), new Setter(Window.FontSizeProperty, 15d) } });
         app.Styles.Add(new Style(x => x.OfType<Button>()) { Setters = { new Setter(Layoutable.MinHeightProperty, 36d), new Setter(Avalonia.Controls.Button.PaddingProperty, new Thickness(13, 5)), new Setter(Avalonia.Controls.Button.BorderThicknessProperty, new Thickness(1)) } });
         app.Styles.Add(new Style(x => x.OfType<TextBox>()) { Setters = { new Setter(Layoutable.MinHeightProperty, 38d), new Setter(TextBox.VerticalContentAlignmentProperty, VerticalAlignment.Center) } });
-        // Focus mode: everything but the item you are on steps back.
-        app.Styles.Add(new Style(x => x.Is<Control>().Class("dim")) { Setters = { new Setter(Visual.OpacityProperty, .35) } });
+        // Focus mode: the top bar steps back until you need it.
+        app.Styles.Add(new Style(x => x.Is<Control>().Class("dim")) { Setters = { new Setter(Visual.OpacityProperty, .2) } });
         foreach (var state in new[] { ":pointerover", ":focus-within" })
             app.Styles.Add(new Style(x => x.Is<Control>().Class("dim").Class(state)) { Setters = { new Setter(Visual.OpacityProperty, 1d) } });
         TitleColors(app);

@@ -193,18 +193,6 @@ internal sealed partial class MainWindow : Window
     /// <summary>Focus mode as you see it: help with the day is shown in full.</summary>
     private bool Focused => _focus && _tab == Tab.Day && _help == Help.None;
 
-    /// <summary>Faint in focus mode, and back in full while you point at it or type in it.</summary>
-    private Control Dimmed(Control control)
-    {
-        if (!Focused)
-            return control;
-        control.Classes.Add("dim");
-        // Without a background the gaps between its parts would not count as pointing at it.
-        if (control is Panel { Background: null } panel)
-            panel.Background = Brushes.Transparent;
-        return control;
-    }
-
     private static IEnumerable<ScrollViewer> Scrolls(Control root) => root switch
     {
         ScrollViewer s => [s],
