@@ -24,6 +24,7 @@ internal sealed partial class MainWindow
             text.Children.Add(buttons);
         text.Margin = new(28, 16, 0, 34);
         text.VerticalAlignment = VerticalAlignment.Center;
+        var words = Dimmed(text);
 
         var otter = new Panel { Width = 132, Height = 140, VerticalAlignment = VerticalAlignment.Bottom, Margin = new(14, 4, 22, 2) };
         var glow = new Border { CornerRadius = new(90), Margin = new(-34, -20, -34, -26) }.Paint(Border.BackgroundProperty, "Glow");
@@ -42,7 +43,7 @@ internal sealed partial class MainWindow
             DockPanel.SetDock(bubble, Dock.Right);
             row.Children.Add(bubble);
         }
-        row.Children.Add(text);
+        row.Children.Add(words);
 
         var wave = new Wave { Height = 30, VerticalAlignment = VerticalAlignment.Bottom, IsHitTestVisible = false }.Paint(Wave.BackProperty, "Wave").Paint(Wave.FrontProperty, "Bg");
         return new Border { Child = new Panel { Children = { wave, row } } }.Paint(Border.BackgroundProperty, "Soft");
@@ -51,7 +52,7 @@ internal sealed partial class MainWindow
     private Control DayPage()
     {
         var today = _planner.Today;
-        var (pose, line) = Calmilla.Today(_planner);
+        var (pose, line) = Focused && _planner.Now is not null ? ("focus", Calmilla.Focus(_planner)) : Calmilla.Today(_planner);
         var less = Button("Less", "−", () => _planner.MoreHoursToday(-.5)).Say(T("Fewer productive hours", "Weniger produktive Stunden"));
         var more = Button("More", "+", () => _planner.MoreHoursToday(.5)).Say(T("More productive hours", "Mehr produktive Stunden"));
         (less.MinHeight, less.Padding, more.MinHeight, more.Padding) = (28, new(9, 0), 28, new(9, 0));
@@ -59,7 +60,7 @@ internal sealed partial class MainWindow
         var help = Row(8, Button("PlanDay", T("Plan my day", "Meinen Tag planen"), () => Ask(Help.Plan)));
         if (_planner.Day.Count(i => !i.Done && i.Colleague is null) > 1)
             help.Children.Add(Button("Wait", T("What can wait?", "Was kann warten?"), () => Ask(Help.Wait)));
-        var hero = Hero(DayName(today), pose, line, _planner.PlannedToday, _planner.HoursOn(today), _planner.Day.Where(i => i.Colleague is null), hours, _planner.Day.Where(i => i.Guessed && !i.Done && i.Colleague is null).Sum(i => i.Hours), help);
+        var hero = Hero(DayName(today), pose, line, _planner.PlannedToday, _planner.HoursOn(today), _planner.Day.Where(i => i.Colleague is null), hours, _planner.Day.Where(i => i.Guessed && !i.Done && i.Colleague is null).Sum(i => i.Hours), Focused ? null : help);
 
         var top = Column(8);
         var main = Column(8);
@@ -93,12 +94,14 @@ internal sealed partial class MainWindow
 
         Zone(main, i => _planner.Move(i, Place.Today));
         Zone(top, i => _planner.Move(i, Place.Today));
+        foreach (var above in top.Children.Where(c => c.Name != "Focus"))
+            Dimmed(above);
         var side = Column(8, Heading(T("Next in your week", "Als Nächstes in der Woche"), 18));
         side.Children.AddRange(_planner.LaterThisWeek.Select(i => ItemRow(i, [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today))])));
         if (!_planner.LaterThisWeek.Any())
             side.Children.Add(Label(T("Nothing else this week.", "Sonst nichts diese Woche."), color: "Dim"));
         Zone(side, i => _planner.Move(i, Place.Week));
-        return Page(hero, main, side, top);
+        return Page(hero, Dimmed(main), Dimmed(side), top);
     }
 
     private Control WeekPage()
@@ -221,11 +224,11 @@ internal sealed partial class MainWindow
         var left = Column(12);
         // The card may fill the page, so what comes after it is named up here.
         var bar = new DockPanel();
-        var focus = _planner.Plan.Focus;
-        var size = Button("FocusSize", focus ? T("Show less", "Weniger zeigen") : T("Show more", "Mehr zeigen"), () =>
+        var focus = Focused;
+        var size = Button("FocusMode", focus ? T("Leave focus mode", "Fokusmodus verlassen") : T("Focus mode", "Fokusmodus"), () =>
         {
-            _planner.Plan.Focus = !focus;
-            _planner.Save();
+            _focus = !focus;
+            Draw();
         });
         (size.MinHeight, size.FontSize, size.Padding, size.Margin) = (28, 13, new(10, 2), new(12, 0, 0, 0));
         DockPanel.SetDock(size, Dock.Right);
@@ -269,6 +272,7 @@ internal sealed partial class MainWindow
             card.Children.Add(both);
         }
         var border = Card(card, border: "Edge", radius: 13);
+        border.Name = "Focus";
         Draggable(border, item);
         (border.BorderThickness, border.Padding) = (new(2), new(18, 14));
         return border;

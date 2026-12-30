@@ -53,8 +53,10 @@ is assigned to you.
 
 ## The item you are on
 
-It has the most room on the Day page: its description and latest comments next to your own **checklist** and **notes**.
-*Show less* makes it small again. Every other item has the same checklist and notes in its details.
+It sits at the top of the Day page. **Focus mode** gives it the room: its description and latest comments next to your
+own **checklist** and **notes**. Everything else dims, and Calmilla puts on her headphones and works along.
+Point at something dimmed, or type in it, and it is back in full, so a passing thought can still be written down.
+*Leave focus mode* or Esc ends it. Every other item has the same checklist and notes in its details.
 
 - Type a step and press Enter. *Already done* adds it ticked, for what you did before you wrote it down.
 - Notes and steps are only on your computer and never go to Azure DevOps. They come back when a finished item is reopened.

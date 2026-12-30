@@ -112,8 +112,9 @@ public sealed class WindowTests
     });
 
     [Fact]
-    public Task Steps_and_notes_are_written_in_the_focus_view() => On((w, p) =>
+    public Task Steps_and_notes_are_written_in_focus_mode() => On((w, p) =>
     {
+        Click(w, "FocusMode");
         var now = p.Now!;
         var before = now.Steps.Count;
         Find<TextBox>(w, "NowNewStep").Focus();
@@ -128,10 +129,6 @@ public sealed class WindowTests
         Click(w, $"NowRemoveStep{before}");
         Assert.Equal(before + 1, now.Steps.Count);
 
-        Click(w, "FocusSize");
-        Assert.DoesNotContain("Your notes", Words(w));
-        Shot(w, "day-less");
-        Click(w, "FocusSize");
 
         // Something changes while you type: the words, the field and the cursor stay.
         var notes = Find<TextBox>(w, "NowNotes");
@@ -149,6 +146,45 @@ public sealed class WindowTests
         w.Close();
         Assert.Equal(1, written);
     });
+
+    [Fact]
+    public Task Focus_mode_dims_everything_but_the_item_and_Calmilla_works_along() => On((w, p) =>
+    {
+        Assert.DoesNotContain("Your notes", Words(w));
+        Assert.Empty(Faint(w));
+        Click(w, "FocusMode");
+        Assert.Contains("Your notes", Words(w));
+        Assert.Contains(Calmilla.Focus(p), Words(w));
+        var otter = Find<Image>(w, "Calmilla");
+        Assert.Equal("focus", otter.Tag);
+        Assert.NotEmpty(Faint(w));
+        Assert.All(Faint(w), c => Assert.Equal(.35, c.Opacity, 3));
+        Assert.DoesNotContain(Faint(w), c => c == Find<Border>(w, "Focus") || c.IsVisualAncestorOf(Find<Border>(w, "Focus")) || c.IsVisualAncestorOf(Find<Image>(w, "Calmilla")));
+        Shot(w, "focus");
+        Application.Current!.RequestedThemeVariant = ThemeVariant.Dark;
+        Shot(w, "focus-dark");
+        Application.Current.RequestedThemeVariant = ThemeVariant.Default;
+
+        // Typing in something faint brings it back.
+        var thought = Find<TextBox>(w, "Thought");
+        thought.Focus();
+        Dispatcher.UIThread.RunJobs();
+        Assert.Contains(Faint(w, all: true), c => c.IsVisualAncestorOf(thought) && c.Opacity == 1);
+
+        // Other pages are not dimmed, and the day is still in focus mode on the way back.
+        Click(w, "TabWeek");
+        Assert.Empty(Faint(w));
+        Click(w, "TabDay");
+        Assert.NotEmpty(Faint(w));
+
+        w.KeyPressQwerty(PhysicalKey.Escape, RawInputModifiers.None);
+        Dispatcher.UIThread.RunJobs();
+        Assert.Empty(Faint(w));
+        Assert.DoesNotContain("Your notes", Words(w));
+    });
+
+    private static List<Control> Faint(Window w, bool all = false) =>
+        w.GetVisualDescendants().OfType<Control>().Where(c => c.Classes.Contains("dim") && (all || c.Opacity < 1)).ToList();
 
     [Fact]
     public Task An_item_can_be_dragged_onto_a_tab() => On((w, p) =>
@@ -338,6 +374,11 @@ public sealed class WindowTests
                 words.AddRange(Words(fresh));
             }
             fresh.Go(Tab.Day);
+            Click(fresh, "FocusMode");
+            if (language == Language.German)
+                Shot(fresh, "de-focus");
+            words.AddRange(Words(fresh));
+            Click(fresh, "FocusMode");
             foreach (var button in new[] { "PlanDay", "Why" })
             {
                 Click(fresh, button);

@@ -31,6 +31,8 @@ internal sealed partial class MainWindow : Window
     private WhatsNewView? _whatsNew;
     private Item? _open;
     private bool _cameUp;
+    private bool _focus;
+    private Border _nav = new();
     private string _what = "", _where = "";
 
     public MainWindow(Planner planner, Connection? connection = null, Updates? updates = null)
@@ -48,11 +50,16 @@ internal sealed partial class MainWindow : Window
         _planner.Changed += Draw;
         KeyDown += (_, e) =>
         {
-            if (e.Key == Key.Escape && (_open is not null || _cameUp || _help != Help.None))
-            {
+            if (e.Key != Key.Escape)
+                return;
+            // What is open closes first, and only then does focus mode end.
+            if (_open is not null || _cameUp || _help != Help.None)
                 (_open, _cameUp, _help) = (null, false, Help.None);
-                Draw();
-            }
+            else if (_focus && _tab == Tab.Day)
+                _focus = false;
+            else
+                return;
+            Draw();
         };
         Closing += (_, _) => WriteNotes();
         Build();
@@ -95,10 +102,10 @@ internal sealed partial class MainWindow : Window
             nav.Children.Add(_updateLine);
         }
         nav.Children.Add(thought);
-        var top = new Border { Child = nav }.Paint(Border.BackgroundProperty, "Mist");
-        DockPanel.SetDock(top, Dock.Top);
+        _nav = new Border { Child = nav }.Paint(Border.BackgroundProperty, "Mist");
+        DockPanel.SetDock(_nav, Dock.Top);
         _page = new Panel();
-        var whole = new Panel { Children = { new DockPanel { Children = { top, _page } } } };
+        var whole = new Panel { Children = { new DockPanel { Children = { _nav, _page } } } };
         if (_updates is not null)
             whole.Children.Add(_whatsNew = new(_updates, NewVersions()));
         _whole.Content = whole;
@@ -139,6 +146,10 @@ internal sealed partial class MainWindow : Window
             _tabs.Children.Add(button);
         }
 
+        // Nothing to focus on ends focus mode.
+        _focus &= _planner.Now is not null;
+        _nav.Classes.Set("dim", Focused);
+
         // Where you are typing stays where you are typing.
         var typing = FocusManager?.GetFocusedElement() as TextBox;
         var (field, caret) = typing is not null && _page.IsVisualAncestorOf(typing) ? (typing.Name, typing.CaretIndex) : (null, 0);
@@ -172,6 +183,21 @@ internal sealed partial class MainWindow : Window
                 again.Focus();
                 again.CaretIndex = Math.Min(caret, again.Text?.Length ?? 0);
             }, DispatcherPriority.Input);
+    }
+
+    /// <summary>Focus mode as you see it: help with the day is shown in full.</summary>
+    private bool Focused => _focus && _tab == Tab.Day && _help == Help.None;
+
+    /// <summary>Faint in focus mode, and back in full while you point at it or type in it.</summary>
+    private Control Dimmed(Control control)
+    {
+        if (!Focused)
+            return control;
+        control.Classes.Add("dim");
+        // Without a background the gaps between its parts would not count as pointing at it.
+        if (control is Panel { Background: null } panel)
+            panel.Background = Brushes.Transparent;
+        return control;
     }
 
     private static IEnumerable<ScrollViewer> Scrolls(Control root) => root switch
