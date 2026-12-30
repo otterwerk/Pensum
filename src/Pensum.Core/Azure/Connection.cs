@@ -99,7 +99,7 @@ public sealed partial class Connection
 
     private void RemoveAzureItems()
     {
-        planner.Plan.Items.RemoveAll(i => i.Kind != Kind.Thought);
+        planner.Plan.Drop(i => i.Kind != Kind.Thought);
         planner.Plan.Releases.Clear();
     }
 

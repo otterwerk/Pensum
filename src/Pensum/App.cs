@@ -26,6 +26,7 @@ internal sealed class App : Application
             plan.Welcomed = saved?.Welcomed ?? false;
             var planner = new Planner(plan, clock);
             planner.Changed += () => store.Save(plan);
+            planner.Written += () => store.Save(plan);
             var connection = new Connection(planner, new TokenStore(), AzureClient.Web(), clock);
             var updates = new Updates("otterwerk/Pensum", Program.Version, Program.DataFolder, known: saved is not null);
             // The new version takes over from here.

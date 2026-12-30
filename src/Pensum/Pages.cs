@@ -61,18 +61,19 @@ internal sealed partial class MainWindow
             help.Children.Add(Button("Wait", T("What can wait?", "Was kann warten?"), () => Ask(Help.Wait)));
         var hero = Hero(DayName(today), pose, line, _planner.PlannedToday, _planner.HoursOn(today), _planner.Day.Where(i => i.Colleague is null), hours, _planner.Day.Where(i => i.Guessed && !i.Done && i.Colleague is null).Sum(i => i.Hours), help);
 
+        var top = Column(8);
         var main = Column(8);
         if (_planner.LeftOver > 0)
         {
             var left = _planner.LeftOver;
-            main.Children.Add(Card(Row(10, Label(left == 1 ? T("Good morning. One thing is still here from yesterday.", "Guten Morgen. Eine Sache ist von gestern noch da.")
+            top.Children.Add(Card(Row(10, Label(left == 1 ? T("Good morning. One thing is still here from yesterday.", "Guten Morgen. Eine Sache ist von gestern noch da.")
                 : T($"Good morning. {left} things are still here from yesterday.", $"Guten Morgen. {left} Dinge sind von gestern noch da."), 14),
                 Button("SeenLeftOver", "OK", _planner.SeenLeftOver)), "Soft", "Line", 9));
         }
         foreach (var taken in _planner.Day.Where(i => !i.Done && i.Colleague is not null).ToList())
-            main.Children.Add(ItemRow(taken, [("LetGo", "OK", () => _planner.Move(taken, Place.Backlog))], check: false));
+            top.Children.Add(ItemRow(taken, [("LetGo", "OK", () => _planner.Move(taken, Place.Backlog))], check: false));
         if (_help == Help.None && _planner.Now is { } now)
-            main.Children.Add(NowCard(now));
+            top.Children.Add(FocusCard(now));
         var rest = _planner.Day.Where(i => !i.Done && i.Colleague is null).Skip(1).ToList();
         if (_help != Help.None)
             main.Children.Add(HelpPanel());
@@ -91,12 +92,13 @@ internal sealed partial class MainWindow
             main.Children.Add(Label(T("Nothing in your day yet. Take something from your week or the backlog.", "Noch nichts in deinem Tag. Nimm etwas aus der Woche oder dem Backlog."), color: "Dim"));
 
         Zone(main, i => _planner.Move(i, Place.Today));
+        Zone(top, i => _planner.Move(i, Place.Today));
         var side = Column(8, Heading(T("Next in your week", "Als Nächstes in der Woche"), 18));
         side.Children.AddRange(_planner.LaterThisWeek.Select(i => ItemRow(i, [("Today", T("Today", "Heute"), () => _planner.Move(i, Place.Today))])));
         if (!_planner.LaterThisWeek.Any())
             side.Children.Add(Label(T("Nothing else this week.", "Sonst nichts diese Woche."), color: "Dim"));
         Zone(side, i => _planner.Move(i, Place.Week));
-        return Page(hero, main, side);
+        return Page(hero, main, side, top);
     }
 
     private Control WeekPage()
@@ -182,13 +184,18 @@ internal sealed partial class MainWindow
         return card;
     }
 
-    /// <summary>A header over two columns.</summary>
-    private static Control Page(Control hero, Control left, Control right)
+    /// <summary>A header over two columns, and what goes over both of them.</summary>
+    private static Control Page(Control hero, Control left, Control right, Control? over = null)
     {
-        var columns = new Grid { ColumnDefinitions = new("3*,2*"), ColumnSpacing = 24, Margin = new(24, 16, 24, 24), Children = { left, right } };
+        var columns = new Grid { ColumnDefinitions = new("3*,2*"), ColumnSpacing = 24, Children = { left, right } };
         Grid.SetColumn(right, 1);
+        var all = Column(16);
+        if (over is Panel { Children.Count: > 0 })
+            all.Children.Add(over);
+        all.Children.Add(columns);
+        all.Margin = new(24, 16, 24, 24);
         DockPanel.SetDock(hero, Dock.Top);
-        return new DockPanel { Children = { hero, Scroll("Page", columns) } };
+        return new DockPanel { Children = { hero, Scroll("Page", all) } };
     }
 
     private static TextBlock Sub(string text)
@@ -198,9 +205,9 @@ internal sealed partial class MainWindow
         return label;
     }
 
-    private Control NowCard(Item item)
+    private Control FocusCard(Item item)
     {
-        var title = Column(2, Label(item.Title, 22, FontWeight.Medium), Label(Below(item), 14, color: "Dim"));
+        var title = Column(2, Label(item.Title, 24, FontWeight.Medium), Label(Below(item), 14, color: "Dim"));
         var head = new DockPanel();
         var hours = HoursChip(item);
         DockPanel.SetDock(hours, Dock.Right);
@@ -211,7 +218,28 @@ internal sealed partial class MainWindow
         open.Padding = new(0);
         head.Children.AddRange([hours, sign, open]);
 
-        var card = Column(11, Label(T("Now", "Jetzt"), 13, FontWeight.Medium, "Accent"), head);
+        var left = Column(12);
+        // The card may fill the page, so what comes after it is named up here.
+        var bar = new DockPanel();
+        var focus = _planner.Plan.Focus;
+        var size = Button("FocusSize", focus ? T("Show less", "Weniger zeigen") : T("Show more", "Mehr zeigen"), () =>
+        {
+            _planner.Plan.Focus = !focus;
+            _planner.Save();
+        });
+        (size.MinHeight, size.FontSize, size.Padding, size.Margin) = (28, 13, new(10, 2), new(12, 0, 0, 0));
+        DockPanel.SetDock(size, Dock.Right);
+        bar.Children.Add(size);
+        var after = _planner.Day.Where(i => !i.Done && i.Colleague is null).Skip(1).ToList();
+        if (focus && after.Count > 0)
+        {
+            var then = Label(T($"After that: {after[0].Title}", $"Danach: {after[0].Title}") + (after.Count > 1 ? T($" and {after.Count - 1} more", $" und {after.Count - 1} mehr") : ""), 13, color: "Dim");
+            (then.Name, then.TextWrapping, then.TextTrimming) = ("Then", TextWrapping.NoWrap, TextTrimming.CharacterEllipsis);
+            DockPanel.SetDock(then, Dock.Right);
+            bar.Children.Add(then);
+        }
+        bar.Children.Add(Label(T("Now", "Jetzt"), 13, FontWeight.Medium, "Accent"));
+        var card = Column(12, bar, head);
         if (item.StoppedAt is { } note)
             card.Children.Add(Card(Label(T($"You stopped here: {note}", $"Hier warst du: {note}")), "Stopped", "Stopped", 9));
         if (_cameUp)
@@ -229,6 +257,17 @@ internal sealed partial class MainWindow
             });
         if (!_cameUp)
             card.Children.AddRange(AzureActions(item));
+        if (focus)
+            left.Children.AddRange(YourOwn(item, "Now"));
+        var about = focus ? About(item) : null;
+        if (focus && about is null)
+            card.Children.Add(left);
+        else if (about is not null)
+        {
+            var both = new Grid { ColumnDefinitions = new("*,*"), ColumnSpacing = 28, Margin = new(0, 4, 0, 0), Children = { left, about } };
+            Grid.SetColumn(about, 1);
+            card.Children.Add(both);
+        }
         var border = Card(card, border: "Edge", radius: 13);
         Draggable(border, item);
         (border.BorderThickness, border.Padding) = (new(2), new(18, 14));
@@ -292,6 +331,8 @@ internal sealed partial class MainWindow
         var below = item.Colleague is { } who ? T($"{Below(item)} · {who} has it", $"{Below(item)} · bei {who}") : Below(item);
         if (item.Waiting is { Length: > 0 } waits)
             below += T($" · waiting for {waits}", $" · wartet auf {waits}");
+        if (item.Steps.Count > 0)
+            below += T($" · {item.Steps.Count(s => s.Done)} of {item.Steps.Count} steps", $" · {item.Steps.Count(s => s.Done)} von {item.Steps.Count} Schritten");
         if (item.New)
             below = T("New · ", "Neu · ") + below;
         if (item.Gone && !item.Done)

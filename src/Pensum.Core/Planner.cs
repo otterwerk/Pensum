@@ -1,5 +1,8 @@
 namespace Pensum.Core;
 
+/// <summary>What you wrote about an item that has left your plan, in case it comes back.</summary>
+public sealed record Kept(string Notes, List<Step> Steps);
+
 /// <summary>Everything that is saved.</summary>
 public sealed class Plan
 {
@@ -20,6 +23,29 @@ public sealed class Plan
     public List<Release> Releases { get; set; } = [];
     /// <summary>How "Plan my day" picks, in your order.</summary>
     public List<Rule> Rules { get; set; } = [];
+    /// <summary>Your notes on items that left, by organization and number.</summary>
+    public Dictionary<string, Kept> Kept { get; set; } = [];
+
+    // With the organization, because each one counts from 1.
+    private string Key(Item item) => $"{Azure?.Organization}/{(item.Kind == Kind.Review ? "review" : "item")}/{item.Number}";
+
+    /// <summary>Takes items out of the plan, but keeps what you wrote about the ones Azure may show again.</summary>
+    public void Drop(Predicate<Item> which)
+    {
+        foreach (var item in Items.Where(i => which(i) && !i.Sample && i.Number is not null && (i.Notes.Trim().Length > 0 || i.Steps.Count > 0)))
+            Kept[Key(item)] = new(item.Notes, item.Steps);
+        Items.RemoveAll(which);
+    }
+
+    /// <summary>Gives an item that is back its notes.</summary>
+    public void Restore(Item item)
+    {
+        if (Kept.Remove(Key(item), out var kept))
+            (item.Notes, item.Steps) = (kept.Notes, kept.Steps);
+    }
+
+    /// <summary>Whether the current item shows its description, checklist and notes on the Day page.</summary>
+    public bool Focus { get; set; } = true;
     /// <summary>Whether the week shows its days.</summary>
     public bool WeekDays { get; set; }
     /// <summary>The connection to Azure DevOps, or null while you try the app with samples.</summary>
@@ -37,6 +63,32 @@ public sealed class Planner(Plan plan, TimeProvider clock)
 
     private void Change() => Changed?.Invoke();
 
+    /// <summary>After you wrote something that has to be saved but changes nothing else on the page.</summary>
+    public event Action? Written;
+
+    public void Write() => Written?.Invoke();
+
+    /// <summary>Adds a line to the checklist of an item, also one that is done already.</summary>
+    public void AddStep(Item item, string text, bool done = false)
+    {
+        if (string.IsNullOrWhiteSpace(text))
+            return;
+        item.Steps.Add(new() { Text = text.Trim(), Done = done });
+        Change();
+    }
+
+    public void TickStep(Step step, bool done)
+    {
+        step.Done = done;
+        Change();
+    }
+
+    public void RemoveStep(Item item, Step step)
+    {
+        item.Steps.Remove(step);
+        Change();
+    }
+
     /// <summary>On a new day, done items leave the plan. Everything else stays where it was.</summary>
     public bool NewDay()
     {
@@ -45,7 +97,7 @@ public sealed class Planner(Plan plan, TimeProvider clock)
         // Not on the very first day of a plan, which has no yesterday.
         var before = Plan.Day != default;
         Plan.Day = Today;
-        Plan.Items.RemoveAll(i => i.Done);
+        Plan.Drop(i => i.Done);
         LeftOver = before ? Day.Count(i => i.Colleague is null) : 0;
         // What you gave a day is in your day when it comes.
         foreach (var due in Plan.Items.Where(i => i.Place == Place.Week && i.Waiting is null && i.On <= Today).ToList())

@@ -142,9 +142,11 @@ internal sealed partial class MainWindow
         content.Children.Add(actions);
         content.Children.AddRange(MoreActions(item));
         content.Children.AddRange(AzureActions(item));
+        content.Children.AddRange(YourOwn(item, "Details"));
         foreach (var (name, value) in item.Fields)
             Fact(name, value);
         content.Children.AddRange(FromAzure(item));
+        content.Margin = new(0, 0, 12, 0);
         var panel = new Border { Width = 440, HorizontalAlignment = HorizontalAlignment.Right, Padding = new(22, 14), BorderThickness = new(1, 0, 0, 0), BoxShadow = BoxShadows.Parse("-8 0 24 0 #30000000"), Child = Scroll("Details", content) };
         return panel.Paint(Border.BackgroundProperty, "Bg").Paint(Border.BorderBrushProperty, "Line");
     }

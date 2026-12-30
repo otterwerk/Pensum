@@ -142,6 +142,7 @@ public static partial class Sync
                 fresh.Id = next++;
                 // New is what turns up in a list that was read before. A list you just added would mark everything.
                 fresh.New = fresh.InLists.Any(plan.Azure.ReadLists.Contains);
+                plan.Restore(fresh);
                 plan.Items.Add(fresh);
                 continue;
             }
@@ -164,7 +165,7 @@ public static partial class Sync
             item.Gone = true;
         }
         plan.Azure.ReadLists.UnionWith(found.Lists.Where(l => !found.Failed.ContainsKey(l)));
-        plan.Items.RemoveAll(i => i.Kind != Kind.Thought && i.InLists.Count == 0 && i.Place == Place.Backlog);
+        plan.Drop(i => i.Kind != Kind.Thought && i.InLists.Count == 0 && i.Place == Place.Backlog);
         planner.Save();
     }
 

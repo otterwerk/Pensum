@@ -112,6 +112,45 @@ public sealed class WindowTests
     });
 
     [Fact]
+    public Task Steps_and_notes_are_written_in_the_focus_view() => On((w, p) =>
+    {
+        var now = p.Now!;
+        var before = now.Steps.Count;
+        Find<TextBox>(w, "NowNewStep").Focus();
+        Find<TextBox>(w, "NowNewStep").Text = "Try a network drive";
+        Click(w, "NowAddStep");
+        Assert.Equal("Try a network drive", now.Steps[before].Text);
+        Find<TextBox>(w, "NowNewStep").Text = "Read the story";
+        Click(w, "NowAddDone");
+        Assert.True(now.Steps[before + 1].Done);
+        Find<CheckBox>(w, $"NowStep{before}").IsChecked = true;
+        Assert.True(now.Steps[before].Done);
+        Click(w, $"NowRemoveStep{before}");
+        Assert.Equal(before + 1, now.Steps.Count);
+
+        Click(w, "FocusSize");
+        Assert.DoesNotContain("Your notes", Words(w));
+        Shot(w, "day-less");
+        Click(w, "FocusSize");
+
+        // Something changes while you type: the words, the field and the cursor stay.
+        var notes = Find<TextBox>(w, "NowNotes");
+        notes.Focus();
+        notes.Text = "Works on drive D";
+        notes.CaretIndex = 5;
+        Dispatcher.UIThread.RunJobs();
+        p.Save();
+        var again = Find<TextBox>(w, "NowNotes");
+        Assert.NotSame(notes, again);
+        Assert.Equal(("Works on drive D", true, 5), (again.Text, again.IsFocused, again.CaretIndex));
+        Assert.Equal("Works on drive D", now.Notes);
+        var written = 0;
+        p.Written += () => written++;
+        w.Close();
+        Assert.Equal(1, written);
+    });
+
+    [Fact]
     public Task An_item_can_be_dragged_onto_a_tab() => On((w, p) =>
     {
         var item = p.LaterThisWeek.First();
@@ -310,7 +349,7 @@ public sealed class WindowTests
             fresh.Close();
         }
         // Titles of the samples were made once, in the language of the first start.
-        var titles = p.Plan.Items.SelectMany(i => new[] { i.Title, i.StoppedAt ?? "" }).Concat(p.Plan.Releases.Select(r => r.Name)).ToHashSet();
+        var titles = p.Plan.Items.SelectMany(i => new[] { i.Title, i.StoppedAt ?? "", i.Description, i.State }.Concat(i.Steps.Select(s => s.Text))).Concat(p.Plan.Releases.Select(r => r.Name)).ToHashSet();
         var left = german.Intersect(english).Where(t => !titles.Contains(t) && !same.Contains(t.Split("  ")[0]) && !System.Text.RegularExpressions.Regex.IsMatch(t, @"^(Bug|Review) \d+|^[\d.,]+ (h|min)")).ToList();
         Assert.True(left.Count == 0, "Still in English: " + string.Join(" | ", left));
     });

@@ -210,16 +210,25 @@ internal sealed partial class MainWindow
         }
         else
             Draw();
-        if (_connection is not null && !_comments.ContainsKey(item.Id))
-            LoadComments(item);
+        LoadComments(item);
     }
+
+    // Asked for once each time the app runs, also when there was no answer.
+    private readonly HashSet<int> _askedComments = [];
 
     private async void LoadComments(Item item)
     {
-        if (await _connection!.Comments(item) is not { } comments)
+        if (_connection is null || item.Number is null || item.Sample || !_askedComments.Add(item.Id))
             return;
+        if (await _connection.Comments(item) is not { } comments)
+        {
+            // Opening it another time tries again.
+            if (_open == item)
+                _askedComments.Remove(item.Id);
+            return;
+        }
         _comments[item.Id] = comments;
-        if (_open == item)
+        if (_open == item || _tab == Tab.Day && _planner.Now == item)
             Draw();
     }
 }

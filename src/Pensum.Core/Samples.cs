@@ -35,6 +35,11 @@ public static class Samples
             item.InLists.Add("release");
         plan.Items.First(i => i.Title == T("A checklist for release day", "Checkliste für den Release-Tag")).Added = today.AddDays(-20);
         plan.Items[0].StoppedAt = T("Import works, export still to check", "Import geht, Export noch prüfen");
+        var first = plan.Items[0];
+        first.Description = T("When I open a file, the window should start in the folder I used last, also after a restart.\n\nDone when it works for import and export, and a folder that is gone leads to the documents folder.",
+            "Wenn ich eine Datei öffne, soll das Fenster im zuletzt benutzten Ordner starten, auch nach einem Neustart.\n\nFertig, wenn es für Import und Export klappt und ein gelöschter Ordner zu den Dokumenten führt.");
+        first.Steps = [new() { Text = T("Import", "Import"), Done = true }, new() { Text = T("Import after a restart", "Import nach einem Neustart"), Done = true }, new() { Text = "Export" }, new() { Text = T("A folder that is gone", "Ein Ordner, den es nicht mehr gibt") }];
+        first.Notes = T("Test files are in the shared folder. Ask Lena about network drives.", "Testdateien liegen im geteilten Ordner. Lena nach Netzlaufwerken fragen.");
         return plan;
     }
 }
