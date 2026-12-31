@@ -8,6 +8,7 @@ using Avalonia.Media.Imaging;
 using Avalonia.Styling;
 using Avalonia.Threading;
 using Avalonia.VisualTree;
+using OtterKit.App;
 using Pensum.Core;
 using Pensum.Core.Dockhand;
 
@@ -592,6 +593,43 @@ public sealed class WindowTests
         Shot(window, "review-size");
         window.Close();
     }, CancellationToken.None);
+
+    [Fact]
+    public Task Clocking_in_with_Feierabend_makes_Calmilla_ask_once() => Session.Dispatch(() =>
+    {
+        var at = new DateTime(2026, 12, 30, 8, 0, 0);
+        var clock = new FixedClock(at);
+        var plan = Samples.Plan(DateOnly.FromDateTime(at), Language.English);
+        var planner = new Planner(plan, clock);
+        plan.Day = planner.Today;
+        Clock? told = null;
+        var startup = new FakeStartup();
+        var window = new MainWindow(planner) { AtWork = () => told, Startup = startup };
+        window.Show();
+        window.Go(Tab.Settings);
+        Assert.False(window.LookAtClock());
+        Assert.Contains("Needs Feierabend running on this computer.", Words(window));
+
+        told = new Clock(DateTimeOffset.Now, planner.Today, In: false);
+        Assert.False(window.LookAtClock());
+        Assert.DoesNotContain("Needs Feierabend running on this computer.", Words(window));
+        Find<ToggleSwitch>(window, "Autostart").IsChecked = true;
+        Assert.True(startup.On);
+        Find<CheckBox>(window, "ClockIn").BringIntoView();
+        Shot(window, "feierabend");
+
+        plan.Ask = Ask.Day;
+        told = told with { In = true };
+        Assert.True(window.LookAtClock());
+        Assert.Contains("Good morning. Shall we plan today?", Words(window));
+        // Back from a break, she doesn't ask again.
+        Assert.False(window.LookAtClock());
+    }, default);
+
+    private sealed class FakeStartup : IStartup
+    {
+        public bool On { get; set; }
+    }
 
     [Fact]
     public Task The_token_of_another_app_connects_you_too() => Session.Dispatch(async () =>
