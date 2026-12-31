@@ -100,6 +100,27 @@ public sealed class NeedsTests
     }
 
     [Fact]
+    public async Task A_review_takes_as_long_as_it_is_big()
+    {
+        _azure.Files.Clear();
+        _azure.Files.AddRange(Enumerable.Range(1, 12).Select(n => ($"/web/{(n > 6 ? "cart" : "pay")}/file{n}.ts", "edit")));
+        _azure.Files.AddRange([("/package-lock.json", "edit"), ("/web/old.ts", "rename")]);
+        _azure.Linked.Add(2);
+        _azure.Threads.Add(new JsonObject { ["status"] = "active", ["comments"] = new JsonArray(new JsonObject { ["commentType"] = "text" }) });
+        await Connected();
+        var review = _planner.Plan.Items.Single(i => i.Kind == Kind.Review);
+        var size = review.Size!;
+        Assert.Equal((12, 2, 2, 1), (size.Files, size.Folders, size.Skipped, size.Comments));
+        Assert.Equal("2 Pay later", Assert.Single(size.Linked));
+        Assert.Equal((1d, true), (review.Hours, review.Guessed));
+
+        // Your own number wins.
+        _planner.SetHours(review, 3);
+        await _connection.Refresh();
+        Assert.Equal(3, review.Hours);
+    }
+
+    [Fact]
     public async Task What_needs_you_can_go_into_your_day_and_back()
     {
         _azure.Builds.Add(FakeAzure.Build(1, "failed", _now.AddHours(-2)));

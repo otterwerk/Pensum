@@ -176,6 +176,18 @@ internal sealed partial class MainWindow
     /// <summary>The parts of the details that come from Azure.</summary>
     private IEnumerable<Control> FromAzure(Item item)
     {
+        if (item.Size is { } size)
+        {
+            yield return Sub(T("To review", "Zu prüfen"));
+            var files = size.Files == 1 ? T("1 file to read", "1 Datei zu lesen") : T($"{size.Files} files to read in {size.Folders} {(size.Folders == 1 ? "folder" : "folders")}", $"{size.Files} Dateien zu lesen in {size.Folders} Ordnern");
+            if (size.Skipped > 0)
+                files += T($", {size.Skipped} more only renamed or generated", $", {size.Skipped} weitere nur umbenannt oder erzeugt");
+            yield return Label(files, 14);
+            if (size.Comments > 0)
+                yield return Label(size.Comments == 1 ? T("1 open comment", "1 offener Kommentar") : T($"{size.Comments} open comments", $"{size.Comments} offene Kommentare"), 14);
+            foreach (var linked in size.Linked)
+                yield return Label(T($"For {linked}", $"Zu {linked}"), 14, color: "Dim");
+        }
         if (item.Description.Length > 0)
         {
             yield return Sub(T("Description", "Beschreibung"));

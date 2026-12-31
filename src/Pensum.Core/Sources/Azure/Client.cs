@@ -192,6 +192,29 @@ public sealed class AzureClient
     public async Task<List<JsonNode>> Threads(string project, string repository, int request) =>
         [.. Many((await Ask($"{Part(project)}/_apis/git/repositories/{Part(repository)}/pullRequests/{request}/threads?api-version=7.1"))["value"])];
 
+    /// <summary>The files a pull request changes, against where it branched off.</summary>
+    public async Task<List<JsonNode>> Changes(string project, string repository, int request)
+    {
+        var pr = $"{Part(project)}/_apis/git/repositories/{Part(repository)}/pullRequests/{request}";
+        var last = Many((await Ask($"{pr}/iterations?api-version=7.1"))["value"]).Select(i => (int?)i["id"] ?? 0).DefaultIfEmpty().Max();
+        List<JsonNode> all = [];
+        for (var skip = 0; last > 0;)
+        {
+            var page = await Ask($"{pr}/iterations/{last}/changes?$compareTo=0&$top=2000&$skip={skip}&api-version=7.1");
+            all.AddRange(Many(page["changeEntries"]));
+            var next = (int?)page["nextSkip"] ?? 0;
+            if (next <= skip)
+                break;
+            skip = next;
+        }
+        return all;
+    }
+
+    /// <summary>The numbers of the work items a pull request belongs to.</summary>
+    public async Task<List<int>> Linked(string project, string repository, int request) =>
+        [.. Many((await Ask($"{Part(project)}/_apis/git/repositories/{Part(repository)}/pullRequests/{request}/workitems?api-version=7.1"))["value"])
+            .Select(w => int.TryParse(Text(w["id"]), out var id) ? id : 0).Where(id => id > 0)];
+
     public async Task<List<string>> MyTeams() => [.. Many((await Ask("_apis/teams?$mine=true&$top=200&api-version=7.1-preview.3"))["value"]).Select(t => Text(t["id"]))];
 
     /// <summary>The ids of the groups you are in, also through other groups.</summary>

@@ -496,6 +496,12 @@ internal sealed partial class MainWindow
     private string About(Item item)
     {
         var below = item.Colleague is { } who ? T($"{Below(item)} · {who} has it", $"{Below(item)} · bei {who}") : Below(item);
+        if (item.Size is { } size)
+        {
+            below += size.Files == 1 ? T(" · 1 file", " · 1 Datei") : T($" · {size.Files} files in {size.Folders} {(size.Folders == 1 ? "folder" : "folders")}", $" · {size.Files} Dateien in {size.Folders} Ordnern");
+            if (size.Comments > 0)
+                below += size.Comments == 1 ? T(" · 1 open comment", " · 1 offener Kommentar") : T($" · {size.Comments} open comments", $" · {size.Comments} offene Kommentare");
+        }
         if (item.Waiting is { Length: > 0 } waits)
             below += T($" · waiting for {waits}", $" · wartet auf {waits}");
         if (item.Steps.Count > 0)

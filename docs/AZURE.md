@@ -33,6 +33,12 @@ of the current iteration may need a team, which Pensum can't take from the addre
 
 Pensum reads again when it starts and every five minutes.
 
+## Reviews
+
+A review shows how many files there are to read, in how many folders, the open comments and the work items it belongs to.
+Files that are only renamed, and lock or generated files, are not counted. Its hours are guessed from that: 15 minutes
+for up to 3 files, half an hour up to 10, one hour up to 25, two up to 50, and three beyond. Your own hours win.
+
 ## Needs you
 
 On top of your day and your backlog, Pensum lists what waits for you:

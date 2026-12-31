@@ -73,6 +73,7 @@ public static partial class Sync
                     found.Items[(true, number)] = new()
                     {
                         Kind = Kind.Review, Number = number, Title = request["title"]?.ToString() ?? "", Project = project, InLists = [Lists.Reviews], State = "Active",
+                        Size = await Size(azure, project, request),
                         Description = request["description"]?.ToString() ?? "", Fields = new() { ["Repository"] = repository },
                         Link = $"https://dev.azure.com/{settings.Organization}/{Uri.EscapeDataString(project)}/_git/{Uri.EscapeDataString(repository)}/pullrequest/{number}",
                     };
@@ -80,6 +81,41 @@ public static partial class Sync
         });
         return found;
     }
+
+    private static async Task<ReviewSize?> Size(AzureClient azure, string project, JsonNode request)
+    {
+        var repository = request["repository"]?["id"]?.ToString() ?? request["repository"]?["name"]?.ToString() ?? "";
+        var number = (int)request["pullRequestId"]!;
+        try
+        {
+            var size = Measure(await azure.Changes(project, repository, number));
+            size.Comments = OpenComments(await azure.Threads(project, repository, number));
+            var linked = await azure.Linked(project, repository, number);
+            if (linked.Count > 0)
+                size.Linked = [.. (await azure.Items(linked)).Select(n => $"{n["id"]} {n["fields"]?["System.Title"]}")];
+            return size;
+        }
+        // The review is yours also when its size can't be read.
+        catch (AzureException e) when (e.Problem is not AzureProblem.Offline)
+        {
+            return null;
+        }
+    }
+
+    /// <summary>Counts the files somebody has to read.</summary>
+    public static ReviewSize Measure(IEnumerable<JsonNode> changes)
+    {
+        var files = changes.Where(c => c["item"]?["isFolder"]?.ToString() != "true")
+            .Select(c => (Path: c["item"]?["path"]?.ToString() ?? c["originalPath"]?.ToString() ?? "", How: c["changeType"]?.ToString() ?? ""))
+            .Where(f => f.Path.Length > 0).ToList();
+        var read = files.Where(f => !string.Equals(f.How, "rename", StringComparison.OrdinalIgnoreCase) && !Generated().IsMatch(f.Path)).ToList();
+        return new() { Files = read.Count, Skipped = files.Count - read.Count, Folders = read.Select(f => f.Path[..(f.Path.LastIndexOf('/') + 1)]).Distinct().Count() };
+    }
+
+    public static int OpenComments(IEnumerable<JsonNode> threads) =>
+        threads.Count(t => t["status"]?.ToString() == "active" && t["isDeleted"]?.ToString() != "true" && t["comments"]?[0]?["commentType"]?.ToString() != "system");
+
+    [GeneratedRegex(@"(\.g\.cs|\.designer\.cs|\.min\.(js|css)|\.snap|\.lock|package-lock\.json|pnpm-lock\.yaml|packages\.lock\.json)$", RegexOptions.IgnoreCase)] private static partial Regex Generated();
 
     /// <summary>Whether a pull request waits for your vote, or for one of your groups that nobody has voted for.</summary>
     private static bool WaitsForYou(JsonNode request, string me, IReadOnlySet<string> groups)
@@ -178,6 +214,7 @@ public static partial class Sync
             fresh.InLists.AddRange(item.InLists.Where(found.Failed.ContainsKey).Except(fresh.InLists));
             (item.InLists, item.Title, item.State, item.Type, item.Kind, item.Project, item.Link) = (fresh.InLists, fresh.Title, fresh.State, fresh.Type, fresh.Kind, fresh.Project, fresh.Link);
             (item.Priority, item.Mine, item.Colleague, item.Description, item.Fields, item.Numbers, item.BoardHours) = (fresh.Priority, fresh.Mine, fresh.Colleague, fresh.Description, fresh.Fields, fresh.Numbers, fresh.BoardHours);
+            item.Size = fresh.Size ?? item.Size;
             item.Gone = fresh.InLists.Count == 0;
             if (Finished.Contains(item.State) && item.Place != Place.Backlog)
                 item.Done = true;

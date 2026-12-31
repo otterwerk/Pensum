@@ -586,6 +586,10 @@ public sealed class WindowTests
         Shot(window, "token");
         window.Go(Tab.Backlog);
         Shot(window, "needs-missing");
+        var review = planner.Plan.Items.First(i => i.Kind == Kind.Review);
+        Click(window, "Open" + review.Id);
+        Assert.Contains("To review", Words(window));
+        Shot(window, "review-size");
         window.Close();
     }, CancellationToken.None);
 

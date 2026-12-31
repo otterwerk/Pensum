@@ -208,8 +208,7 @@ public sealed partial class Connection
 
         try
         {
-            var open = (await client.Threads(project, request["repository"]?["id"]?.ToString() ?? repository, number))
-                .Count(t => t["status"]?.ToString() == "active" && t["isDeleted"]?.ToString() != "true" && t["comments"]?[0]?["commentType"]?.ToString() != "system");
+            var open = Sync.OpenComments(await client.Threads(project, request["repository"]?["id"]?.ToString() ?? repository, number));
             if (open > 0)
                 said.Add(Say(SignalKind.Comments, open == 1 ? T("An open comment on your pull request", "Ein offener Kommentar an deinem Pull Request")
                     : T($"{open} open comments on your pull request", $"{open} offene Kommentare an deinem Pull Request")));
