@@ -85,7 +85,7 @@ internal sealed partial class MainWindow : Window
 
     internal void Go(Tab tab)
     {
-        (_tab, _open, _cameUp, _help, _waitFor, _dialog) = (tab, null, false, Help.None, null, Dialog.None);
+        (_tab, _open, _cameUp, _help, _waitFor, _dialog, _showDone) = (tab, null, false, Help.None, null, Dialog.None, false);
         _planner.Forget();
         Draw();
     }
@@ -168,6 +168,9 @@ internal sealed partial class MainWindow : Window
     }
 
     /// <summary>Focus mode as you see it: help with the day is shown in full.</summary>
+    /// <summary>You asked to see what is behind the finished day.</summary>
+    private bool _showDone;
+
     private bool Focused => _focus && _tab == Tab.Day && _help == Help.None;
 
     private static IEnumerable<ScrollViewer> Scrolls(Control root) => root switch
