@@ -18,7 +18,7 @@ Pensum works with Azure DevOps in the cloud (dev.azure.com). It changes nothing 
 In Pensum's settings, under **Sources**, press **Connect** on the Azure DevOps card, enter your organization and paste the token. You can also enter the date the token expires, and
 Pensum tells you a week before.
 
-The token is kept in the password store of your computer (the Credential Manager on Windows, the keyring on Linux), never in a file. It is only sent to dev.azure.com, and to vssps.dev.azure.com to ask which groups you are in.
+The token is kept in the password store of your computer (the Credential Manager on Windows, the keyring on Linux), never in a file. Other Otterwerk apps on the same computer can offer to use it, and Pensum offers theirs where you connect. Each app keeps its own copy, so disconnecting one leaves the others as they are. It is only sent to dev.azure.com, and to vssps.dev.azure.com to ask which groups you are in.
 
 The Azure DevOps card lists each right as **Allowed** or **Missing**; press **Check again** after you changed the token.
 Without a right, only the part that needs it stops working, and Pensum says which one is missing. Rights to change

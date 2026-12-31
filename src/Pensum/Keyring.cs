@@ -2,7 +2,10 @@ using System.Runtime.InteropServices;
 
 namespace Pensum;
 
-/// <summary>The keyring of GNOME, KDE and others through libsecret, which also works inside a Flatpak.</summary>
+/// <summary>
+/// The keyring through libsecret's "password" functions, which inside a Flatpak keep a file for Pensum alone. Only for
+/// tokens of Pensum 0.1 and for a Linux without a Secret Service; everything else is in OtterKit's AzureTokens.
+/// </summary>
 internal static partial class Keyring
 {
     private const string Secret = "libsecret-1.so.0", Glib = "libglib-2.0.so.0";

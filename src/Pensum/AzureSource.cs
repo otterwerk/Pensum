@@ -2,6 +2,7 @@ using Avalonia;
 using Avalonia.Controls;
 using Avalonia.Input;
 using Avalonia.Layout;
+using OtterKit.App;
 using Pensum.Core;
 using static Pensum.Core.Texts;
 using static Pensum.Look;
@@ -14,6 +15,8 @@ internal sealed partial class MainWindow
     private string _organization = "", _token = "";
     private bool? _azureOpen;
     private DateTime? _expires;
+    // What other apps are connected to, asked once while the card is open.
+    private IReadOnlyList<SavedToken>? _others;
     private AzureProblem? _formProblem;
     private bool _working;
     private readonly Dictionary<int, List<(string Author, DateTimeOffset At, string Text)>> _comments = [];
@@ -82,6 +85,19 @@ internal sealed partial class MainWindow
         {
             column.Children.Add(Dim(T("Until you connect, Pensum shows invented sample items. It changes nothing there unless you allow it.",
                 "Bis du verbunden bist, zeigt Pensum erfundene Beispiele. Dort ändert es nichts, solange du es nicht erlaubst.")));
+            if (_azureOpen == true && (_others ??= _connection?.OtherTokens()) is { Count: > 0 } others)
+            {
+                column.Children.Add(Label(T("Another Otterwerk app here is already connected. Use its token, or enter another one below.",
+                    "Eine andere Otterwerk-App hier ist schon verbunden. Nimm ihr Token oder gib unten ein anderes ein."), 14));
+                foreach (var other in others)
+                {
+                    var use = Button($"Use{other.App}{other.Organization}", T($"Use the token of {other.App} ({other.Organization})", $"Token von {other.App} verwenden ({other.Organization})"), () => Run(async () =>
+                        _formProblem = await _connection!.Connect(other, _expires is { } d ? DateOnly.FromDateTime(d) : null)));
+                    use.HorizontalAlignment = HorizontalAlignment.Left;
+                    use.IsEnabled = !_working;
+                    column.Children.Add(use);
+                }
+            }
             column.Children.Add(Dim(T("Organization: its name, or any address of it", "Organisation: ihr Name oder eine beliebige Adresse daraus")));
             column.Children.Add(Field("Organization", T("Organization", "Organisation"), _organization, v => _organization = v, "https://dev.azure.com/…"));
             column.Children.Add(Dim(T("Personal access token with Read for Work Items, Code, Project and Team, Build and Identity. For changes, Work Items needs Read & write, and for approving, Build needs Read & execute.", "Persönliches Zugriffstoken mit Lesen für Work Items, Code, Project and Team, Build und Identity. Zum Ändern braucht Work Items Lesen und Schreiben, zum Freigeben Build Read & execute.")));
@@ -153,7 +169,7 @@ internal sealed partial class MainWindow
         // Unfolded once you are connected, or when you came here to connect.
         var open = _azureOpen ?? connected is not null;
         var fold = Button("ManageAzure", connected is null ? open ? T("Close", "Schließen") : T("Connect", "Verbinden") : open ? T("Less", "Weniger") : T("Manage", "Verwalten"),
-            () => { _azureOpen = !open; Draw(); }, main: connected is null && !open);
+            () => { (_azureOpen, _others) = (!open, null); Draw(); }, main: connected is null && !open);
         var actions = Row(8);
         var about = T("User stories, bugs, reviews and your queries", "User Stories, Bugs, Reviews und deine Abfragen");
         if (connected is not null)

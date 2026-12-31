@@ -1,3 +1,5 @@
+using OtterKit.App;
+
 namespace Pensum.Core;
 
 /// <summary>Where the token is kept: the password store of the computer.</summary>
@@ -8,6 +10,9 @@ public interface ITokenStore
     string? Read(string organization);
     void Write(string organization, string token);
     void Delete(string organization);
+    /// <summary>Tokens other Otterwerk apps on this computer keep, which you can use here too.</summary>
+    IReadOnlyList<SavedToken> Others() => [];
+    string? Borrow(SavedToken other) => null;
 }
 
 /// <summary>Connects the plan with Azure DevOps and reads from it. Call it from one thread only.</summary>
@@ -48,6 +53,12 @@ public sealed partial class Connection : ISource
     public int? DaysLeft => Settings?.Expires is { } on ? on.DayNumber - planner.Today.DayNumber : null;
 
     private AzureClient? Client() => Settings is { } s && tokens.Read(s.Organization) is { } token ? new(http, s.Organization, token) : null;
+
+    /// <summary>What other Otterwerk apps are connected to.</summary>
+    public IReadOnlyList<SavedToken> OtherTokens() => tokens.Others();
+
+    /// <summary>Connects with the token of another app. Pensum keeps a copy, so disconnecting one app leaves the other alone.</summary>
+    public Task<AzureProblem?> Connect(SavedToken other, DateOnly? expires) => Connect(other.Organization, tokens.Borrow(other) ?? "", expires);
 
     /// <summary>Tries the token first, so a wrong one changes nothing.</summary>
     public async Task<AzureProblem?> Connect(string organization, string token, DateOnly? expires)

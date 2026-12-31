@@ -26,7 +26,7 @@ card in the settings (`src/Pensum/SourcesView.cs`).
 - With `PENSUM_SHOTS` set to a folder, the window tests save pictures there, light and dark. The pictures in the README are those.
 - Every text is written as `T("Week", "Woche")`, and a test fails when something stays English in German.
 - The otter and the header picture are drawn in otter-kit. This repository only has finished copies.
-- With `PENSUM_KEYRING=1`, one more test puts a token into your real keyring and takes it out again.
+- With `PENSUM_KEYRING=1`, more tests put a token into your real keyring (on Windows, the Credential Manager) and take it out again.
 
 ## Installers and releases
 

@@ -594,6 +594,26 @@ public sealed class WindowTests
     }, CancellationToken.None);
 
     [Fact]
+    public Task The_token_of_another_app_connects_you_too() => Session.Dispatch(async () =>
+    {
+        var at = new DateTime(2026, 12, 30, 9, 0, 0);
+        var clock = new FixedClock(at);
+        var planner = new Planner(Samples.Plan(DateOnly.FromDateTime(at), Language.English), clock);
+        var tokens = new MemoryTokens();
+        // An app that doesn't exist yet.
+        tokens.Elsewhere[new("Other", "contoso")] = "good";
+        var window = new MainWindow(planner, new Connection(planner, tokens, new(new FakeAzure()), clock));
+        window.Show();
+        window.Go(Tab.Settings);
+        Click(window, "ManageAzure");
+        Assert.Contains("Use the token of Other (contoso)", Words(window));
+        Shot(window, "connect-other");
+        Click(window, "UseOthercontoso");
+        await Until(() => planner.Plan.Azure is not null);
+        Assert.Equal("good", tokens.Kept["contoso"]);
+    }, default);
+
+    [Fact]
     public Task You_connect_and_add_a_query_in_the_settings() => Session.Dispatch(async () =>
     {
         var at = new DateTime(2026, 12, 30, 9, 0, 0);
