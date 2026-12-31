@@ -13,6 +13,10 @@ public sealed class AzureSettings
     public string MyAccount { get; set; } = "";
     /// <summary>Whether Pensum may change items. Off until you say so.</summary>
     public bool Writes { get; set; }
+    /// <summary>What is picked up as needing you.</summary>
+    public bool Builds { get; set; } = true;
+    public bool Approvals { get; set; } = true;
+    public bool Feedback { get; set; } = true;
     /// <summary>The lists that have been read at least once.</summary>
     public HashSet<string> ReadLists { get; set; } = [];
     /// <summary>Where the last work item from a thought went.</summary>

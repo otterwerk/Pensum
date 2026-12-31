@@ -7,8 +7,10 @@ Pensum works with Azure DevOps in the cloud (dev.azure.com). It changes nothing 
 1. In Azure DevOps, open **User settings** (next to your picture), then **Personal access tokens**.
 2. **New Token**, for one organization. Choose **Custom defined** and tick:
    - **Work Items**: Read, or **Read & write** if Pensum may change items
-   - **Code**: Read, for the reviews that wait for you
+   - **Code**: Read, for reviews and what is said about your pull requests
    - **Project and Team**: Read
+   - **Build**: Read for failed builds, or **Read & execute** if you want to approve from Pensum
+   - **Identity**: Read, so approvals and reviews for your groups are found
 3. Copy the token.
 
 ## Connect
@@ -16,7 +18,11 @@ Pensum works with Azure DevOps in the cloud (dev.azure.com). It changes nothing 
 In Pensum's settings, under **Sources**, press **Connect** on the Azure DevOps card, enter your organization and paste the token. You can also enter the date the token expires, and
 Pensum tells you a week before.
 
-The token is kept in the password store of your computer (the Credential Manager on Windows, the keyring on Linux), never in a file. It is only sent to dev.azure.com.
+The token is kept in the password store of your computer (the Credential Manager on Windows, the keyring on Linux), never in a file. It is only sent to dev.azure.com, and to vssps.dev.azure.com to ask which groups you are in.
+
+The Azure DevOps card lists each right as **Allowed** or **Missing**; press **Check again** after you changed the token.
+Without a right, only the part that needs it stops working, and Pensum says which one is missing. Rights to change
+things can't be tried without changing something, so those show up the first time you use them.
 
 ## Your lists
 
@@ -27,7 +33,23 @@ of the current iteration may need a team, which Pensum can't take from the addre
 
 Pensum reads again when it starts and every five minutes.
 
+## Needs you
+
+On top of your day and your backlog, Pensum lists what waits for you:
+
+- builds you started that failed, until a newer run of that pipeline and branch succeeds,
+- pipeline approvals for you or one of your groups,
+- votes and open comments on your own pull requests.
+
+Press **+ My day** to plan one of them. A new approval also asks in the corner of the window, where you can approve or
+reject it. Both ask a second time, because neither can be taken back. Under **What Pensum picks up** on the Azure DevOps
+card you can switch each kind off.
+
+![An approval asks in the corner of the window](images/approval-light.png)
+
 ## Changes in Azure
+
+Approving is separate: it happens only when you press it and confirm.
 
 Press **Manage** on the Azure DevOps card and switch **Changes in Azure** to *Allowed*. It is off until you do. Try it on a test project first.
 

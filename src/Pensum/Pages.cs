@@ -138,12 +138,15 @@ internal sealed partial class MainWindow
             return FocusPage(only);
         var today = _planner.Today;
         var (pose, line) = Calmilla.Today(_planner);
-        if (!_showDone && _help == Help.None && _planner.Day.Any() && _planner.Day.All(i => i.Done))
+        if (!_showDone && _help == Help.None && _planner.Day.Any() && _planner.Day.All(i => i.Done) && _connection is not { Needs.Count: > 0 })
             return Split(Finished(), DayRail(), scrolls: false);
         var head = DayHeading(pose, line, new(22, 0));
         // Out to the edges of the page, past its margin.
         head.Margin = new(-22, -18, -22, 0);
         var main = Column(14, head);
+
+        if (_help == Help.None && NeedsCard() is { } needs)
+            main.Children.Add(needs);
 
         var top = Column(8);
         // When she doesn't ask about the day, what is left from before is still said.
@@ -443,7 +446,7 @@ internal sealed partial class MainWindow
         return Column(8, what, where, Row(8, Button("CameUpOk", "OK", Ok, main: true), Button("CameUpCancel", T("Cancel", "Abbrechen"), () => { (_cameUp, _what, _where) = (false, "", ""); Draw(); })));
     }
 
-    private static string Below(Item item) => item.Number is { } n ? $"{item.Type ?? Name(item.Kind)} {n}" : Name(item.Kind);
+    private static string Below(Item item) => item.Signal is not null ? T("Needs you", "Braucht dich") : item.Number is { } n ? $"{item.Type ?? Name(item.Kind)} {n}" : Name(item.Kind);
 
     /// <summary>One item in a list, with what you can do with it.</summary>
     private Control ItemRow(Item item, (string Name, string Text, Action Click)[] actions, bool check = true)

@@ -18,8 +18,10 @@ internal sealed partial class MainWindow
     private bool _working;
     private readonly Dictionary<int, List<(string Author, DateTimeOffset At, string Text)>> _comments = [];
 
-    private static string Say(AzureProblem problem) => problem switch
+    private string Say(AzureProblem problem) => problem switch
     {
+        AzureProblem.NotAllowed when _connection?.Rights.Where(r => !r.Value).Select(r => Connection.Name(r.Key)).ToList() is { Count: > 0 } missing =>
+            T($"Your token is missing: {string.Join(", ", missing)}.", $"Deinem Token fehlt: {string.Join(", ", missing)}."),
         AzureProblem.Token => T("Azure DevOps didn't accept the token. Is it still valid, and made for this organization?", "Azure DevOps hat das Token nicht angenommen. Ist es noch gültig und für diese Organisation erstellt?"),
         AzureProblem.NotAllowed => T("The token isn't allowed to read this.", "Das Token darf das nicht lesen."),
         AzureProblem.NotFound => T("Azure DevOps has nothing at that address.", "Unter dieser Adresse gibt es in Azure DevOps nichts."),
@@ -82,7 +84,7 @@ internal sealed partial class MainWindow
                 "Bis du verbunden bist, zeigt Pensum erfundene Beispiele. Dort ändert es nichts, solange du es nicht erlaubst.")));
             column.Children.Add(Dim(T("Organization: its name, or any address of it", "Organisation: ihr Name oder eine beliebige Adresse daraus")));
             column.Children.Add(Field("Organization", T("Organization", "Organisation"), _organization, v => _organization = v, "https://dev.azure.com/…"));
-            column.Children.Add(Dim(T("Personal access token with Read for Work Items, Code, and Project and Team. For changes, Work Items needs Read & write.", "Persönliches Zugriffstoken mit Lesen für Work Items, Code sowie Project and Team. Für Änderungen braucht Work Items Lesen und Schreiben.")));
+            column.Children.Add(Dim(T("Personal access token with Read for Work Items, Code, Project and Team, Build and Identity. For changes, Work Items needs Read & write, and for approving, Build needs Read & execute.", "Persönliches Zugriffstoken mit Lesen für Work Items, Code, Project and Team, Build und Identity. Zum Ändern braucht Work Items Lesen und Schreiben, zum Freigeben Build Read & execute.")));
             var token = Field("Token", T("Token", "Token"), _token, v => _token = v);
             token.PasswordChar = '•';
             column.Children.Add(token);
@@ -104,6 +106,7 @@ internal sealed partial class MainWindow
         }
         else
         {
+            column.Children.AddRange(TokenAndPicks(azure));
             column.Children.Add(Sub(T("Lists from here", "Listen von hier")));
             foreach (var query in azure.Queries)
             {
